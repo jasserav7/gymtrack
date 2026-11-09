@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { repos, useRestTimer } from '../hooks/data'
 import { useNow } from '../hooks/useNow'
+import { isSoundStyle } from '../lib/sounds'
 import { playBeep, vibrate } from '../platform/audio'
 import { cancelRestNotification, scheduleRestNotification, showRestNotification } from '../platform/notify'
 import { adjustTimer, formatClock, isFinished, remainingFraction, remainingSec } from '../lib/timer'
@@ -20,7 +21,7 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
     const fire = async () => {
       firedFor.current = endAt
       const settings = await repos.settings.get()
-      if (settings?.timerSound ?? true) playBeep()
+      if (settings?.timerSound ?? true) playBeep(isSoundStyle(settings?.timerSoundStyle) ? settings.timerSoundStyle : undefined)
       if (settings?.timerVibration ?? true) vibrate()
       // Con la app oculta o el teléfono bloqueado, vibrar desde la página no funciona: lo hace la notificación del sistema.
       if (document.visibilityState === 'hidden' && (settings?.timerNotification ?? true)) {

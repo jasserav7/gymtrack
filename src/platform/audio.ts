@@ -1,6 +1,8 @@
 // Audio del temporizador. En iOS el audio solo funciona tras un gesto del usuario:
 // `unlockAudio()` se llama al iniciar la sesión y al marcar cada serie (ambos son gestos).
 
+import { DEFAULT_SOUND_STYLE, tonesFor, type SoundStyle } from '../lib/sounds'
+
 type AudioCtor = typeof AudioContext
 
 let ctx: AudioContext | null = null
@@ -26,24 +28,26 @@ export function unlockAudio(): void {
   }
 }
 
-/** Tres pitidos cortos. No hace nada si el audio no se pudo desbloquear. */
-export function playBeep(): void {
+/** Reproduce el sonido del temporizador con el estilo elegido. No hace nada si el audio no se pudo desbloquear. */
+export function playBeep(style: SoundStyle = DEFAULT_SOUND_STYLE): void {
   try {
     if (!ctx) return
     if (ctx.state === 'suspended') void ctx.resume()
-    const start = ctx.currentTime
-    for (let i = 0; i < 3; i++) {
-      const t = start + i * 0.3
+    const start = ctx.currentTime + 0.02
+    for (const tone of tonesFor(style)) {
+      const t = start + tone.at
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = 880
+      osc.type = tone.wave
+      osc.frequency.value = tone.freq
+      // Subida y bajada rápidas: sin chasquidos al empezar o terminar cada pitido.
       gain.gain.setValueAtTime(0.0001, t)
-      gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
+      gain.gain.exponentialRampToValueAtTime(tone.peak, t + 0.008)
+      gain.gain.setValueAtTime(tone.peak, t + Math.max(0.008, tone.dur - 0.02))
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + tone.dur)
       osc.connect(gain).connect(ctx.destination)
       osc.start(t)
-      osc.stop(t + 0.22)
+      osc.stop(t + tone.dur + 0.02)
     }
   } catch {
     /* ignorar */

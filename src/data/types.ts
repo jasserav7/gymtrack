@@ -1,4 +1,5 @@
 import type { BmrFormula, DayType, Sex, WeekMap } from '../lib/nutrition'
+import type { SoundStyle } from '../lib/sounds'
 
 export type ID = string
 /** Día local en formato "YYYY-MM-DD". */
@@ -23,6 +24,8 @@ export interface Settings {
   stepsGoal?: number
   /** Sonido al terminar el descanso. */
   timerSound: boolean
+  /** Cómo suena el aviso de fin de descanso. Ausente = «intenso». */
+  timerSoundStyle?: SoundStyle
   timerVibration: boolean
   /** Notificación al terminar el descanso con la app en segundo plano (si el usuario dio permiso). Ausente = activada. */
   timerNotification?: boolean

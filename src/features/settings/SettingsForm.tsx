@@ -4,6 +4,8 @@ import type { Settings } from '../../data/types'
 import { NumberField } from '../../components/NumberField'
 import { Slider } from '../../components/Slider'
 import { NotificationPermission } from './NotificationPermission'
+import { playBeep, unlockAudio } from '../../platform/audio'
+import { DEFAULT_SOUND_STYLE, SOUND_STYLE_LABELS, SOUND_STYLES } from '../../lib/sounds'
 import {
   DAY_TYPES,
   FACTOR_DAY_TYPES,
@@ -208,6 +210,48 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={draft.timerSound} onChange={(e) => update({ timerSound: e.target.checked })} />
             Sonido al terminar
           </label>
+          {draft.timerSound && (
+            <fieldset className="space-y-2 pl-1">
+              <legend className="label">Tipo de sonido</legend>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
+                {SOUND_STYLES.map((style) => {
+                  const selected = (draft.timerSoundStyle ?? DEFAULT_SOUND_STYLE) === style
+                  return (
+                    <label
+                      key={style}
+                      className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-emerald-400 ${
+                        selected ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300' : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="sound-style"
+                        className="sr-only"
+                        checked={selected}
+                        onChange={() => {
+                          update({ timerSoundStyle: style })
+                          unlockAudio() // el cambio es un toque: sirve para desbloquear el audio y se oye al elegir
+                          playBeep(style)
+                        }}
+                      />
+                      {SOUND_STYLE_LABELS[style].label}
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-zinc-400">{SOUND_STYLE_LABELS[draft.timerSoundStyle ?? DEFAULT_SOUND_STYLE].hint}</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  unlockAudio()
+                  playBeep(draft.timerSoundStyle ?? DEFAULT_SOUND_STYLE)
+                }}
+              >
+                Probar sonido
+              </button>
+            </fieldset>
+          )}
           <label className="flex min-h-11 items-center gap-3">
             <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={draft.timerVibration} onChange={(e) => update({ timerVibration: e.target.checked })} />
             Vibrar al terminar (solo con la app abierta; no disponible en iOS)
