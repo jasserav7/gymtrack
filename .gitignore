@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .playwright-mcp/
+
+# Vercel (enlace local al proyecto)
+.vercel
