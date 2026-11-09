@@ -2,7 +2,7 @@
 
 PWA instalable para recomposición corporal: **tracker de calorías/macros** + **tracker de entrenamiento** con temporizador de descanso. Interfaz en español (LatAm), mobile-first, tema oscuro. Funciona en PC, Android e iOS desde el navegador y se puede instalar en la pantalla de inicio.
 
-Local-first con cuentas: los datos viven en el dispositivo (IndexedDB) y se accede con correo y contraseña (backend en Vercel Functions + Neon Postgres). Sin analítica. La sincronización de datos entre dispositivos está en desarrollo.
+Local-first con cuentas: los datos viven en el dispositivo (IndexedDB) y se accede con correo y contraseña (backend en Vercel Functions + Neon Postgres). Sin analítica. Tus datos se sincronizan entre dispositivos (gana la última modificación) y siguen funcionando sin conexión.
 
 ## Funciones
 
@@ -100,4 +100,4 @@ Ajustes → **Copia de seguridad**.
 
 ## Fuera del MVP
 
-Escáner de código de barras; sincronización de datos entre dispositivos, recuperar contraseña y verificar correo; unidades en lb/in; imágenes de ejercicios y mapa muscular.
+Escáner de código de barras; recuperar contraseña y verificar correo; unidades en lb/in; imágenes de ejercicios y mapa muscular.

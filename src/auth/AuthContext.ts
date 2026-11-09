@@ -10,6 +10,8 @@ export interface AuthState {
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
+  /** Vuelve a comprobar la sesión con el servidor (p. ej. tras un 401 al sincronizar). */
+  recheck: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

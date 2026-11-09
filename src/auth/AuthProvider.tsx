@@ -78,13 +78,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ...state,
       signIn: async (email, password) => finish(await login(email, password)),
       signUp: async (email, password) => finish(await register(email, password)),
+      recheck: check,
       signOut: async () => {
         await logout()
         cacheUser(null)
         setState({ status: 'anonymous', user: null, offline: false })
       },
     }),
-    [state, finish],
+    [state, finish, check],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

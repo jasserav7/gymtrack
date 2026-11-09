@@ -1,9 +1,19 @@
 import { useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
+import { useSync } from '../../sync/SyncContext'
 
-/** Cuenta con la que se inició sesión y cierre de sesión. */
+/** «hace 3 min» a partir de una marca de tiempo. */
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000))
+  if (s < 45) return 'hace unos segundos'
+  if (s < 3600) return `hace ${Math.round(s / 60)} min`
+  return `hace ${Math.round(s / 3600)} h`
+}
+
+/** Cuenta con la que se inició sesión, estado de la sincronización y cierre de sesión. */
 export function AccountSection() {
   const { user, offline, signOut } = useAuth()
+  const { status, lastSyncAt, error, syncNow } = useSync()
   const [busy, setBusy] = useState(false)
   if (!user) return null
 
@@ -20,6 +30,20 @@ export function AccountSection() {
           Sin conexión con el servidor: se usa tu última sesión.
         </p>
       )}
+
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-zinc-950 p-3 text-sm" role="status" aria-live="polite">
+        <span className="min-w-0 flex-1">
+          {status === 'syncing' && <span className="text-zinc-300">Sincronizando…</span>}
+          {status === 'idle' && (
+            <span className="text-emerald-400">{lastSyncAt ? `Sincronizado ${ago(lastSyncAt)} ✓` : 'Tus datos se guardan en tu cuenta.'}</span>
+          )}
+          {(status === 'offline' || status === 'error') && <span className="text-amber-300">{error}</span>}
+        </span>
+        <button type="button" className="btn" disabled={status === 'syncing'} onClick={() => void syncNow()}>
+          Sincronizar ahora
+        </button>
+      </div>
+
       <button
         type="button"
         className="btn"
