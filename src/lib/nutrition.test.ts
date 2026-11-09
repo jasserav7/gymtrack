@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GOAL_MODES,
+  GOAL_RANGE,
+  goalPatch,
+  legacyGoal,
+  resolveGoal,
+  signedDelta,
+  weeklyChangeKg,
   DEFAULT_FACTORS,
   DEFAULT_WEEK_MAP,
   bmr,
@@ -194,5 +201,71 @@ describe('Días con pasos (Entreno + cardio y Descanso activo)', () => {
     expect(macrosForDay({ ...base, factors: old as typeof DEFAULT_FACTORS }, 'entreno_cardio').kcal).toBe(
       macrosForDay(base, 'entreno_cardio').kcal,
     )
+  })
+})
+
+describe('objetivo: déficit, recomposición, mantenimiento y superávit', () => {
+  const maint = Math.round(1673.75 * 1.55) // entreno
+  const kcal = (p: object) => macrosForDay({ ...base, ...p }, 'entreno').kcal
+
+  it('cada modo suma o resta su cantidad al mantenimiento', () => {
+    expect(Math.abs(kcal({ goal: 'deficit', goalKcal: 400 }) - (maint - 400))).toBeLessThanOrEqual(5)
+    expect(Math.abs(kcal({ goal: 'recomp', goalKcal: 150 }) - (maint - 150))).toBeLessThanOrEqual(5)
+    expect(Math.abs(kcal({ goal: 'surplus', goalKcal: 300 }) - (maint + 300))).toBeLessThanOrEqual(5)
+    expect(Math.abs(kcal({ goal: 'maintain', goalKcal: 0 }) - maint)).toBeLessThanOrEqual(5)
+  })
+
+  it('mantenimiento ignora cualquier cantidad (no hay déficit ni superávit)', () => {
+    expect(kcal({ goal: 'maintain', goalKcal: 400 })).toBe(kcal({ goal: 'maintain', goalKcal: 0 }))
+  })
+
+  it('al subir la cantidad del superávit suben las kcal y los carbos; la proteína y la grasa no cambian', () => {
+    const a = macrosForDay({ ...base, goal: 'surplus', goalKcal: 100 }, 'entreno')
+    const b = macrosForDay({ ...base, goal: 'surplus', goalKcal: 500 }, 'entreno')
+    expect(b.kcal - a.kcal).toBe(400)
+    expect(b.carbsG).toBeGreaterThan(a.carbsG)
+    expect(b.proteinG).toBe(a.proteinG)
+    expect(b.fatG).toBe(a.fatG)
+  })
+
+  it('al subir el déficit bajan las kcal; la cantidad se limita al rango del modo', () => {
+    expect(kcal({ goal: 'deficit', goalKcal: 500 })).toBeLessThan(kcal({ goal: 'deficit', goalKcal: 100 }))
+    expect(kcal({ goal: 'recomp', goalKcal: 999 })).toBe(kcal({ goal: 'recomp', goalKcal: GOAL_RANGE.recomp.max })) // tope 250
+    expect(kcal({ goal: 'surplus', goalKcal: -50 })).toBe(kcal({ goal: 'maintain' }))
+    expect(kcal({ goal: 'surplus', goalKcal: Number.NaN })).toBe(kcal({ goal: 'surplus', goalKcal: GOAL_RANGE.surplus.def }))
+  })
+
+  it('el orden de las kcal es déficit < recomposición < mantenimiento < superávit con los valores por defecto', () => {
+    const v = GOAL_MODES.map((goal) => kcal({ goal, goalKcal: GOAL_RANGE[goal].def }))
+    expect(v).toEqual([...v].sort((x, y) => x - y))
+  })
+
+  it('datos antiguos (solo «deficit») se interpretan igual que antes', () => {
+    expect(legacyGoal(0)).toBe('maintain')
+    expect(legacyGoal(150)).toBe('recomp')
+    expect(legacyGoal(200)).toBe('recomp')
+    expect(legacyGoal(300)).toBe('deficit')
+    expect(resolveGoal({ deficit: 150 })).toEqual({ goal: 'recomp', amount: 150, delta: -150 })
+    expect(kcal({ deficit: 150 })).toBe(kcal({ goal: 'recomp', goalKcal: 150, deficit: 150 }))
+  })
+
+  it('goalPatch limita la cantidad y mantiene sincronizado el campo heredado', () => {
+    expect(goalPatch('deficit', 300)).toEqual({ goal: 'deficit', goalKcal: 300, deficit: 300 })
+    expect(goalPatch('surplus', 250)).toEqual({ goal: 'surplus', goalKcal: 250, deficit: 0 })
+    expect(goalPatch('maintain', 300)).toEqual({ goal: 'maintain', goalKcal: 0, deficit: 0 })
+    expect(goalPatch('recomp', 900).goalKcal).toBe(250)
+  })
+
+  it('cambio de peso semanal orientativo', () => {
+    expect(signedDelta('deficit', 300)).toBe(-300)
+    expect(signedDelta('surplus', 300)).toBe(300)
+    expect(weeklyChangeKg(-300)).toBeCloseTo(-0.27, 2)
+    expect(weeklyChangeKg(250)).toBeCloseTo(0.23, 2)
+    expect(weeklyChangeKg(0)).toBe(0)
+  })
+
+  it('el superávit no dispara la advertencia de kcal por debajo del BMR', () => {
+    const w = validateProfile({ ...base, goal: 'surplus', goalKcal: 300 })
+    expect(w.some((x) => x.code === 'kcal_below_bmr')).toBe(false)
   })
 })

@@ -5,9 +5,9 @@ import { newId } from '../../data/defaults'
 import type { BodyLog, BodyLogKind, Settings } from '../../data/types'
 import { repos, useBodyLogs, useSettings } from '../../hooks/data'
 import { addDays, formatDateLong, parseDateKey, todayKey } from '../../lib/dates'
-import { needsConfirmation, validateProfile } from '../../lib/nutrition'
+import { GOAL_RANGE, goalPatch, needsConfirmation, resolveGoal, validateProfile } from '../../lib/nutrition'
 import {
-  applyDeltaToDeficit,
+  applyDeltaToGoal,
   evaluateAdjustment,
   movingAverage,
   trendKgPerWeek,
@@ -208,12 +208,14 @@ interface PanelProps {
 }
 
 function AdjustmentPanel({ settings, weights, waists, avg7 }: PanelProps) {
-  const [justApplied, setJustApplied] = useState<number | null>(null)
-  const evaluation = evaluateAdjustment({ weights, waists, since: settings.lastAdjustmentDate })
+  const [justApplied, setJustApplied] = useState<string | null>(null)
+  const plan = resolveGoal(settings)
+  const evaluation = evaluateAdjustment({ weights, waists, since: settings.lastAdjustmentDate, goal: plan.goal })
 
   const apply = async (next: Settings) => {
     await repos.settings.save(next)
-    setJustApplied(next.deficit)
+    const after = resolveGoal(next)
+    setJustApplied(`tu ${after.goal === 'surplus' ? 'superávit' : 'déficit'} ahora es ${after.amount} kcal`)
   }
 
   return (
@@ -245,7 +247,7 @@ function AdjustmentPanel({ settings, weights, waists, avg7 }: PanelProps) {
 
       {justApplied !== null && (
         <p role="status" className="text-sm text-emerald-400">
-          Ajuste aplicado: tu déficit ahora es {justApplied} kcal. Espera 3 semanas antes de volver a evaluar.
+          Ajuste aplicado: {justApplied}. Espera 3 semanas antes de volver a evaluar.
         </p>
       )}
 
@@ -276,12 +278,16 @@ function Ready({
 }) {
   const [confirmed, setConfirmed] = useState(false)
   const { rule } = evaluation
-  const newDeficit = applyDeltaToDeficit(settings.deficit, rule.kcalDelta)
-  const next: Settings = { ...settings, deficit: newDeficit, lastAdjustmentDate: todayKey() }
+  const plan = resolveGoal(settings)
+  const newAmount = applyDeltaToGoal(plan.goal, plan.amount, rule.kcalDelta)
+  const next: Settings = { ...settings, ...goalPatch(plan.goal, newAmount), lastAdjustmentDate: todayKey() }
+  const label = plan.goal === 'surplus' ? 'superávit' : 'déficit'
+  const range = GOAL_RANGE[plan.goal]
   const warnings = rule.kcalDelta !== 0 ? validateProfile(next) : []
   const mustConfirm = needsConfirmation(warnings)
-  const capped = rule.kcalDelta !== 0 && settings.deficit - rule.kcalDelta !== newDeficit
-  const canApply = rule.kcalDelta !== 0 && newDeficit !== settings.deficit && (!mustConfirm || confirmed)
+  const requested = plan.goal === 'surplus' ? plan.amount + rule.kcalDelta : plan.amount - rule.kcalDelta
+  const capped = rule.kcalDelta !== 0 && requested !== newAmount
+  const canApply = rule.kcalDelta !== 0 && newAmount !== plan.amount && (!mustConfirm || confirmed)
   const tone =
     rule.code === 'hold' ? 'border-emerald-500/40 bg-emerald-950/30' : 'border-amber-500/40 bg-amber-950/30'
 
@@ -295,9 +301,9 @@ function Ready({
       <p className="text-sm text-zinc-200">{rule.message}</p>
       {rule.kcalDelta !== 0 && (
         <p className="text-sm">
-          Sugerencia: <span className="font-semibold">{rule.kcalDelta > 0 ? '+' : '−'}{Math.abs(rule.kcalDelta)} kcal/día</span> → déficit de {settings.deficit} a{' '}
-          <span className="font-semibold">{newDeficit} kcal</span>.
-          {capped && ' (Limitado por el rango de déficit 0-500; para comer más, sube los factores de actividad en Ajustes.)'}
+          Sugerencia: <span className="font-semibold">{rule.kcalDelta > 0 ? '+' : '−'}{Math.abs(rule.kcalDelta)} kcal/día</span> → {label} de {plan.amount} a{' '}
+          <span className="font-semibold">{newAmount} kcal</span>.
+          {capped && ` (Limitado por el rango de ${label} ${range.min}-${range.max}; para ir más allá, cambia el objetivo en Ajustes.)`}
         </p>
       )}
       {warnings.map((w) => (
@@ -313,7 +319,7 @@ function Ready({
       )}
       {rule.kcalDelta !== 0 && (
         <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => void onApply(next)}>
-          Aplicar: déficit {newDeficit} kcal
+          Aplicar: {label} {newAmount} kcal
         </button>
       )}
     </div>

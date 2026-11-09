@@ -7,6 +7,9 @@ export type DayType = 'entreno' | 'entreno_cardio' | 'descanso_activo' | 'descan
 /** Lunes (0) a domingo (6). */
 export type WeekMap = readonly [DayType, DayType, DayType, DayType, DayType, DayType, DayType]
 
+/** Qué busca el usuario con sus kcal: bajar grasa, recomponer, mantener el peso o ganar. */
+export type GoalMode = 'deficit' | 'recomp' | 'maintain' | 'surplus'
+
 export interface NutritionProfile {
   weightKg: number
   heightCm: number
@@ -16,8 +19,15 @@ export interface NutritionProfile {
   formulaForOther?: BmrFormula
   proteinPerKg: number
   fatPerKg: number
-  /** Déficit en kcal respecto al mantenimiento. */
+  /**
+   * Déficit en kcal respecto al mantenimiento (campo heredado). Si el perfil no tiene `goal`, se interpreta con
+   * `legacyGoal`. Con `goal`, este campo solo se mantiene sincronizado (déficit/recomposición = cantidad; resto = 0).
+   */
   deficit: number
+  /** Objetivo. Ausente = se deduce del déficit heredado. */
+  goal?: GoalMode
+  /** Cantidad de kcal/día del objetivo (siempre ≥ 0): déficit, déficit ligero o superávit. */
+  goalKcal?: number
   factors: Record<DayType, number>
   /** Objetivo de pasos diarios; cuenta en «Entreno + cardio» y «Descanso activo». */
   stepsGoal?: number
@@ -57,6 +67,71 @@ export const LIMITS = {
   adultAge: 18,
   kcalStep: 5,
 } as const
+
+export const GOAL_MODES: readonly GoalMode[] = ['deficit', 'recomp', 'maintain', 'surplus']
+
+export const GOAL_INFO: Record<GoalMode, { label: string; short: string; blurb: string; amountLabel: string }> = {
+  deficit: { label: 'Déficit', short: 'Déficit', blurb: 'Bajar grasa: comes menos de lo que gastas.', amountLabel: 'Déficit' },
+  recomp: {
+    label: 'Recomposición',
+    short: 'Recomp.',
+    blurb: 'Perder grasa y ganar músculo a la vez: déficit ligero con proteína alta.',
+    amountLabel: 'Déficit ligero',
+  },
+  maintain: { label: 'Mantenimiento', short: 'Mantener', blurb: 'Mantener tu peso: comes lo que gastas.', amountLabel: 'Mantenimiento' },
+  surplus: { label: 'Superávit', short: 'Superávit', blurb: 'Ganar músculo: comes más de lo que gastas.', amountLabel: 'Superávit' },
+}
+
+/** Rango (kcal/día) que se puede elegir en cada objetivo y su valor inicial. En mantenimiento no hay cantidad. */
+export const GOAL_RANGE: Record<GoalMode, { min: number; max: number; def: number }> = {
+  deficit: { min: 0, max: 500, def: 300 },
+  recomp: { min: 0, max: 250, def: 150 },
+  maintain: { min: 0, max: 0, def: 0 },
+  surplus: { min: 0, max: 500, def: 250 },
+}
+
+/** kcal que corresponden a 1 kg de peso (regla habitual, solo orientativa). */
+export const KCAL_PER_KG = 7700
+
+/** Objetivo de datos guardados antes de existir los modos: 0 → mantener; hasta 200 → recomposición; más → déficit. */
+export function legacyGoal(deficit: number): GoalMode {
+  if (!(deficit > 0)) return 'maintain'
+  return deficit <= 200 ? 'recomp' : 'deficit'
+}
+
+/** Cambio diario de kcal respecto al mantenimiento (negativo = déficit, positivo = superávit). */
+export function signedDelta(goal: GoalMode, amount: number): number {
+  if (goal === 'maintain') return 0
+  return goal === 'surplus' ? amount : -amount
+}
+
+export interface GoalPlan {
+  goal: GoalMode
+  /** kcal/día, siempre dentro del rango del objetivo. */
+  amount: number
+  /** Cambio firmado respecto al mantenimiento. */
+  delta: number
+}
+
+export function resolveGoal(p: Pick<NutritionProfile, 'goal' | 'goalKcal' | 'deficit'>): GoalPlan {
+  const goal = p.goal ?? legacyGoal(p.deficit)
+  const range = GOAL_RANGE[goal]
+  const raw = p.goal ? (p.goalKcal ?? range.def) : p.deficit
+  const amount = Number.isFinite(raw) ? clamp(raw, range.min, range.max) : range.def
+  return { goal, amount, delta: signedDelta(goal, amount) }
+}
+
+/** Valores a guardar al elegir un objetivo y una cantidad: mantiene sincronizado el campo heredado `deficit`. */
+export function goalPatch(goal: GoalMode, amount: number): { goal: GoalMode; goalKcal: number; deficit: number } {
+  const range = GOAL_RANGE[goal]
+  const kcal = clamp(Math.round(amount), range.min, range.max)
+  return { goal, goalKcal: kcal, deficit: goal === 'deficit' || goal === 'recomp' ? kcal : 0 }
+}
+
+/** Cambio de peso semanal aproximado (kg) para un cambio diario de kcal. Solo orientativo. */
+export function weeklyChangeKg(deltaKcalPerDay: number): number {
+  return (deltaKcalPerDay * 7) / KCAL_PER_KG
+}
 
 export const DEFAULT_FACTORS: Record<DayType, number> = {
   entreno: 1.55,
@@ -139,8 +214,7 @@ export function maintenanceKcal(profile: NutritionProfile, dayType: DayType): nu
 }
 
 export function targetKcal(profile: NutritionProfile, dayType: DayType): number {
-  const deficit = clamp(profile.deficit, LIMITS.deficit.min, LIMITS.deficit.max)
-  return roundToStep(maintenanceKcal(profile, dayType) - deficit)
+  return roundToStep(maintenanceKcal(profile, dayType) + resolveGoal(profile).delta)
 }
 
 export function macrosForDay(profile: NutritionProfile, dayType: DayType): Macros {

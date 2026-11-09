@@ -1,4 +1,4 @@
-import type { BmrFormula, DayType, Sex, WeekMap } from '../lib/nutrition'
+import type { BmrFormula, DayType, GoalMode, Sex, WeekMap } from '../lib/nutrition'
 import type { SoundStyle } from '../lib/sounds'
 
 export type ID = string
@@ -17,7 +17,12 @@ export interface Settings {
   formulaForOther?: BmrFormula
   proteinPerKg: number
   fatPerKg: number
+  /** Déficit heredado: se mantiene sincronizado con `goal`/`goalKcal` (ver `goalPatch`). */
   deficit: number
+  /** Objetivo (déficit, recomposición, mantenimiento o superávit). Ausente = se deduce de `deficit`. */
+  goal?: GoalMode
+  /** kcal/día del objetivo (≥ 0). */
+  goalKcal?: number
   factors: Record<DayType, number>
   weekMap: WeekMap
   /** Objetivo de pasos diarios (meta «Entreno + cardio»). Ausente = 10 000. */

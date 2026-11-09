@@ -2,7 +2,7 @@
 // Funciones puras. Las reglas solo producen SUGERENCIAS; nunca cambian nada solas.
 
 import { addDays, parseDateKey } from './dates'
-import { LIMITS, weekdayIndex } from './nutrition'
+import { GOAL_RANGE, LIMITS, weekdayIndex, type GoalMode } from './nutrition'
 
 export interface LogPoint {
   /** "YYYY-MM-DD" local. */
@@ -106,7 +106,7 @@ export function trendKgPerWeek(logs: readonly LogPoint[]): number | null {
 
 // ---------- Reglas de ajuste ----------
 
-export type RuleCode = 'losing_fast' | 'gaining_fast' | 'stalled' | 'hold'
+export type RuleCode = 'losing_fast' | 'gaining_fast' | 'stalled' | 'hold' | 'surplus_fast' | 'surplus_stalled' | 'maintain_gaining' | 'maintain_losing'
 
 export interface Rule {
   code: RuleCode
@@ -200,6 +200,74 @@ export function classify(rateKgPerWeek: number, weightKg: number, waistDeltaCm: 
   }
 }
 
+/**
+ * Reglas según el objetivo. Déficit y recomposición usan `classify` (se espera bajar o estar estable).
+ * - Superávit: se espera subir despacio (hasta ~0.5 % del peso por semana). Más rápido → −100 kcal (más grasa que músculo);
+ *   sin subir (< 0.05 kg/sem) → +100 kcal.
+ * - Mantenimiento: se espera peso estable (|Δ| ≤ 0.15 kg/sem). Si se desvía solo se avisa (no hay cantidad que ajustar:
+ *   para corregirlo se cambia de objetivo).
+ */
+export function classifyForGoal(goal: GoalMode, rateKgPerWeek: number, weightKg: number, waistDeltaCm: number | null): Rule {
+  const rate = rateKgPerWeek
+  if (goal === 'deficit' || goal === 'recomp') return classify(rate, weightKg, waistDeltaCm)
+
+  if (goal === 'surplus') {
+    const fastGain = round(weightKg * 0.005, 3)
+    if (rate > fastGain) {
+      return {
+        code: 'surplus_fast',
+        kcalDelta: -100,
+        range: [-150, -100],
+        title: 'Estás subiendo muy rápido',
+        message: `Tu peso sube ${rate.toFixed(2)} kg/semana, más de ~${fastGain.toFixed(2)} kg (0.5 % de tu peso). Es probable que parte sea grasa. Considera bajar unas 100 kcal al día.`,
+      }
+    }
+    if (rate < 0.05) {
+      return {
+        code: 'surplus_stalled',
+        kcalDelta: 100,
+        range: [100, 150],
+        title: 'No estás subiendo',
+        message: 'Tu peso no sube con el superávit actual. Considera subir unas 100 kcal al día.',
+      }
+    }
+    return {
+      code: 'hold',
+      kcalDelta: 0,
+      range: null,
+      title: 'Mantener: vas bien',
+      message: `Subes ${rate.toFixed(2)} kg/semana, un ritmo razonable para ganar músculo. No cambies nada.`,
+    }
+  }
+
+  // maintain
+  if (rate > 0.15) {
+    return {
+      code: 'maintain_gaining',
+      kcalDelta: 0,
+      range: null,
+      title: 'Tu peso está subiendo',
+      message: `Subes ${rate.toFixed(2)} kg/semana en mantenimiento: tu gasto real es menor al estimado. Si no buscas subir, cambia el objetivo a Recomposición en Ajustes.`,
+    }
+  }
+  if (rate < -0.15) {
+    return {
+      code: 'maintain_losing',
+      kcalDelta: 0,
+      range: null,
+      title: 'Tu peso está bajando',
+      message: `Bajas ${(-rate).toFixed(2)} kg/semana en mantenimiento: tu gasto real es mayor al estimado. Si no buscas bajar, cambia el objetivo a Superávit en Ajustes.`,
+    }
+  }
+  return {
+    code: 'hold',
+    kcalDelta: 0,
+    range: null,
+    title: 'Mantener: peso estable',
+    message: 'Tu peso está estable, justo lo que buscas en mantenimiento. Sigue igual.',
+  }
+}
+
 export type Evaluation =
   | { status: 'insufficient'; weeksFound: number; message: string }
   | {
@@ -217,9 +285,11 @@ interface EvaluateInput {
   waists: readonly LogPoint[]
   /** Solo se usan datos desde esta fecha (último ajuste aplicado). */
   since?: string
+  /** Objetivo del usuario; ausente = déficit (comportamiento anterior). */
+  goal?: GoalMode
 }
 
-export function evaluateAdjustment({ weights, waists, since }: EvaluateInput): Evaluation {
+export function evaluateAdjustment({ weights, waists, since, goal = 'deficit' }: EvaluateInput): Evaluation {
   const w = since ? weights.filter((l) => l.date >= since) : weights
   const waistLogs = since ? waists.filter((l) => l.date >= since) : waists
   const weeks = weeklyAverages(w)
@@ -243,13 +313,24 @@ export function evaluateAdjustment({ weights, waists, since }: EvaluateInput): E
 
   return {
     status: 'ready',
-    rule: classify(rate, avgWeight, waistDelta),
+    rule: classifyForGoal(goal, rate, avgWeight, waistDelta),
     rateKgPerWeek: rate,
     waistDeltaCm: waistDelta,
     avgWeightKg: avgWeight,
     from,
     to,
   }
+}
+
+/**
+ * Nueva cantidad (kcal/día) del objetivo tras aplicar `kcalDelta` (positivo = comer más): en déficit y recomposición
+ * comer más es un déficit menor; en superávit, un superávit mayor. Siempre dentro del rango del objetivo.
+ */
+export function applyDeltaToGoal(goal: GoalMode, amount: number, kcalDelta: number): number {
+  const range = GOAL_RANGE[goal]
+  if (goal === 'maintain') return amount
+  const next = goal === 'surplus' ? amount + kcalDelta : amount - kcalDelta
+  return Math.min(range.max, Math.max(range.min, next))
 }
 
 /** Nuevo déficit tras aplicar `kcalDelta` (comer menos = más déficit), dentro de 0-500. */

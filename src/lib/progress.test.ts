@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { addDays } from './dates'
 import {
   applyDeltaToDeficit,
+  applyDeltaToGoal,
+  classifyForGoal,
   classify,
   evaluateAdjustment,
   fastLossThreshold,
@@ -185,5 +187,48 @@ describe('applyDeltaToDeficit', () => {
   it('respeta los límites 0-500', () => {
     expect(applyDeltaToDeficit(50, 150)).toBe(0)
     expect(applyDeltaToDeficit(450, -150)).toBe(500)
+  })
+})
+
+describe('reglas según el objetivo', () => {
+  it('déficit y recomposición siguen las reglas de siempre', () => {
+    expect(classifyForGoal('deficit', -0.6, 80, -1)).toEqual(classify(-0.6, 80, -1))
+    expect(classifyForGoal('recomp', 0.05, 60, 0)).toEqual(classify(0.05, 60, 0))
+  })
+
+  it('superávit: subir despacio es lo esperado; muy rápido baja kcal; sin subir sube kcal', () => {
+    expect(classifyForGoal('surplus', 0.2, 60, null).code).toBe('hold')
+    const fast = classifyForGoal('surplus', 0.5, 60, null) // > 0.5 % de 60 kg = 0.3
+    expect(fast.code).toBe('surplus_fast')
+    expect(fast.kcalDelta).toBe(-100)
+    const stalled = classifyForGoal('surplus', 0, 60, null)
+    expect(stalled.code).toBe('surplus_stalled')
+    expect(stalled.kcalDelta).toBe(100)
+    expect(classifyForGoal('surplus', -0.2, 60, null).kcalDelta).toBe(100)
+  })
+
+  it('mantenimiento: estable = mantener; si se desvía solo avisa (no hay cantidad que ajustar)', () => {
+    expect(classifyForGoal('maintain', 0.1, 60, null).code).toBe('hold')
+    expect(classifyForGoal('maintain', -0.1, 60, null).code).toBe('hold')
+    const up = classifyForGoal('maintain', 0.4, 60, null)
+    expect(up.code).toBe('maintain_gaining')
+    expect(up.kcalDelta).toBe(0)
+    const down = classifyForGoal('maintain', -0.4, 60, null)
+    expect(down.code).toBe('maintain_losing')
+    expect(down.kcalDelta).toBe(0)
+  })
+
+  it('aplicar un ajuste respeta el sentido y el rango de cada objetivo', () => {
+    // Déficit/recomposición: comer más (+) = menos déficit.
+    expect(applyDeltaToGoal('deficit', 300, 100)).toBe(200)
+    expect(applyDeltaToGoal('deficit', 450, -100)).toBe(500) // tope
+    expect(applyDeltaToGoal('recomp', 150, -150)).toBe(250) // tope de recomposición
+    expect(applyDeltaToGoal('recomp', 50, 150)).toBe(0)
+    // Superávit: comer más (+) = más superávit.
+    expect(applyDeltaToGoal('surplus', 250, 100)).toBe(350)
+    expect(applyDeltaToGoal('surplus', 50, -100)).toBe(0)
+    expect(applyDeltaToGoal('surplus', 450, 150)).toBe(500)
+    // Mantenimiento: no hay cantidad.
+    expect(applyDeltaToGoal('maintain', 0, 100)).toBe(0)
   })
 })

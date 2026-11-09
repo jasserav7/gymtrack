@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: Settings = {
   proteinPerKg: 1.7,
   fatPerKg: 1.0,
   deficit: 150,
+  goal: 'recomp',
+  goalKcal: 150,
   factors: { ...DEFAULT_FACTORS },
   weekMap: DEFAULT_WEEK_MAP,
   timerSound: true,

@@ -4,6 +4,7 @@ import type { Settings } from '../../data/types'
 import { NumberField } from '../../components/NumberField'
 import { Slider } from '../../components/Slider'
 import { NotificationPermission } from './NotificationPermission'
+import { GoalControls } from './GoalControls'
 import { playBeep, unlockAudio } from '../../platform/audio'
 import { DEFAULT_SOUND_STYLE, SOUND_STYLE_LABELS, SOUND_STYLES } from '../../lib/sounds'
 import {
@@ -15,6 +16,8 @@ import {
   DEFAULT_FACTORS,
   DEFAULT_STEPS_GOAL,
   factorFor,
+  goalPatch,
+  legacyGoal,
   STEPS_LIMITS,
   needsConfirmation,
   resolveFormula,
@@ -35,7 +38,12 @@ interface Props {
 }
 
 export function SettingsForm({ initial, mode, onSaved }: Props) {
-  const [draft, setDraft] = useState<Settings>(() => ({ ...initial, factors: { ...DEFAULT_FACTORS, ...initial.factors } }))
+  const [draft, setDraft] = useState<Settings>(() => ({
+    ...initial,
+    factors: { ...DEFAULT_FACTORS, ...initial.factors },
+    // Ajustes guardados antes de existir los objetivos: se deduce el objetivo del déficit que tenían.
+    ...(initial.goal ? {} : goalPatch(legacyGoal(initial.deficit), initial.deficit)),
+  }))
   const [confirmed, setConfirmed] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -109,8 +117,9 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
 
         <section className="card space-y-4" aria-labelledby="s-macros">
           <h2 id="s-macros" className="font-semibold">
-            Macros y déficit
+            Macros y objetivo
           </h2>
+          <GoalControls draft={draft} update={update} />
           <div>
             <label htmlFor="protein" className="label">
               Proteína: <span className="tabular-nums text-emerald-400">{draft.proteinPerKg.toFixed(2)} g/kg</span>{' '}
@@ -132,12 +141,6 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             hint={`Mínimo efectivo ${LIMITS.fatPerKgFloor} g/kg. Los carbohidratos son lo que sobra.`}
             onChange={(fatPerKg) => update({ fatPerKg })}
           />
-          <div>
-            <label htmlFor="deficit" className="label">
-              Déficit: <span className="tabular-nums text-emerald-400">{draft.deficit} kcal</span>
-            </label>
-            <Slider id="deficit" min={LIMITS.deficit.min} max={LIMITS.deficit.max} step={5} value={draft.deficit} onChange={(deficit) => update({ deficit })} />
-          </div>
         </section>
 
         <section className="card space-y-3" aria-labelledby="s-steps">
