@@ -1,6 +1,7 @@
 import { InstallBanner } from '../../components/InstallBanner'
 import { DEFAULT_SETTINGS } from '../../data/defaults'
 import { useSettings } from '../../hooks/data'
+import { AccountSection } from './AccountSection'
 import { DataSection } from './DataSection'
 import { SettingsForm } from './SettingsForm'
 
@@ -12,6 +13,7 @@ export function SettingsPage() {
       <h1 className="mb-4 text-2xl font-bold">Ajustes</h1>
       <SettingsForm initial={settings ?? DEFAULT_SETTINGS} mode="settings" />
       <div className="mt-4 space-y-4">
+        <AccountSection />
         <DataSection />
         <InstallBanner persistent />
       </div>

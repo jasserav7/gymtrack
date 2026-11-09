@@ -2,11 +2,13 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
+import { devApi } from './vite.devApi.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    devApi(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -31,6 +33,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
+        // La API nunca se sirve desde la caché ni se reemplaza por index.html.
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         // Avisos de fin de descanso con la app en segundo plano (ver public/rest-timer-sw.js).
         importScripts: ['rest-timer-sw.js'],

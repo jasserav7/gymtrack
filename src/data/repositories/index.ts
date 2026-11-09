@@ -87,6 +87,8 @@ export interface DataRepository {
   exportAll(): Promise<Backup>
   /** Reemplaza TODOS los datos actuales por los de la copia, de forma atómica. */
   importAll(backup: Backup): Promise<void>
+  /** Borra todos los datos de este dispositivo (incluido el temporizador). */
+  clearAll(): Promise<void>
 }
 
 export interface Repositories {

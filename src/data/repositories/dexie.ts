@@ -116,6 +116,17 @@ export function createDexieRepositories(db: GymTrackDB): Repositories {
           bodyLogs: await db.bodyLogs.toArray(),
         },
       }),
+      clearAll: async () => {
+        await db.transaction(
+          'rw',
+          [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer],
+          async () => {
+            await Promise.all(
+              [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer].map((t) => t.clear()),
+            )
+          },
+        )
+      },
       importAll: async (backup) => {
         const { data } = backup
         await db.transaction(
