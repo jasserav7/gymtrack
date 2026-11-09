@@ -1,0 +1,51 @@
+// Esquema de la base de datos. Cada migración se aplica una sola vez (queda anotada en schema_migrations).
+// Una sentencia por elemento: el driver HTTP de Neon no admite varias a la vez.
+import type { Db } from './db.ts'
+
+interface Migration {
+  id: string
+  statements: string[]
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    id: '001_auth',
+    statements: [
+      `CREATE TABLE users (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         email text NOT NULL UNIQUE,
+         password_hash text NOT NULL,
+         created_at timestamptz NOT NULL DEFAULT now()
+       )`,
+      // Solo se guarda el hash SHA-256 del token: con la tabla filtrada no se puede iniciar sesión.
+      `CREATE TABLE sessions (
+         token_hash text PRIMARY KEY,
+         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         expires_at timestamptz NOT NULL
+       )`,
+      `CREATE INDEX sessions_user_idx ON sessions (user_id)`,
+      // Intentos fallidos / registros, para limitar la frecuencia (por correo y por IP, ambos con hash).
+      `CREATE TABLE auth_attempts (
+         id bigserial PRIMARY KEY,
+         bucket text NOT NULL,
+         created_at timestamptz NOT NULL DEFAULT now()
+       )`,
+      `CREATE INDEX auth_attempts_bucket_idx ON auth_attempts (bucket, created_at)`,
+    ],
+  },
+]
+
+/** Aplica las migraciones pendientes y devuelve los ids que aplicó. */
+export async function migrate(db: Db): Promise<string[]> {
+  await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
+  const done = new Set((await db.query<{ id: string }>(`SELECT id FROM schema_migrations`)).map((r) => r.id))
+  const applied: string[] = []
+  for (const m of MIGRATIONS) {
+    if (done.has(m.id)) continue
+    for (const statement of m.statements) await db.query(statement)
+    await db.query(`INSERT INTO schema_migrations (id) VALUES ($1)`, [m.id])
+    applied.push(m.id)
+  }
+  return applied
+}

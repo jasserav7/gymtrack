@@ -1,0 +1,87 @@
+// Endpoints de cuenta: registro, inicio y cierre de sesión, y "quién soy".
+import { getDb } from './db.ts'
+import { clientIp, crossSite, fail, json, noContent, readJson } from './http.ts'
+import { hashPassword, normalizeEmail, passwordError, verifyDummy, verifyPassword } from './passwords.ts'
+import { clearAttempts, hashKey, isLimited, recordAttempt } from './rateLimit.ts'
+import { clearedSessionCookie, createSession, deleteSession, readCookie, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
+
+const FIFTEEN_MIN = 15 * 60
+const LOGIN_FAILS_PER_EMAIL = 5
+const LOGIN_FAILS_PER_IP = 20
+const REGISTERS_PER_IP_PER_HOUR = 10
+
+const TOO_MANY = 'Demasiados intentos. Espera unos 15 minutos e inténtalo de nuevo.'
+
+export async function handleRegister(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  const db = getDb()
+
+  const ipBucket = `register:ip:${hashKey(clientIp(request))}`
+  if (await isLimited(db, ipBucket, REGISTERS_PER_IP_PER_HOUR, 3600)) return fail(429, TOO_MANY, { 'Retry-After': '3600' })
+
+  const body = await readJson(request)
+  if (!body) return fail(400, 'Datos no válidos.')
+  const email = normalizeEmail(body.email)
+  if (!email) return fail(400, 'Escribe un correo válido.')
+  const problem = passwordError(body.password, email)
+  if (problem) return fail(400, problem)
+
+  await recordAttempt(db, ipBucket)
+  const passwordHash = await hashPassword(body.password as string)
+  const rows = await db.query<{ id: string }>(
+    `INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [email, passwordHash],
+  )
+  const user = rows[0]
+  if (!user) return fail(409, 'Ya existe una cuenta con ese correo. Prueba a iniciar sesión.')
+
+  const token = await createSession(db, user.id)
+  return json({ user: { id: user.id, email } }, 201, [sessionCookie(token, request)])
+}
+
+export async function handleLogin(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  const db = getDb()
+
+  const body = await readJson(request)
+  if (!body) return fail(400, 'Datos no válidos.')
+  const email = normalizeEmail(body.email)
+  const password = typeof body.password === 'string' ? body.password : ''
+  if (!email || password.length === 0 || password.length > 1024) return fail(400, 'Escribe tu correo y tu contraseña.')
+
+  const emailBucket = `login:email:${hashKey(email)}`
+  const ipBucket = `login:ip:${hashKey(clientIp(request))}`
+  // El bloqueo se comprueba antes de mirar la contraseña: ni con la correcta se entra mientras dure.
+  if ((await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) || (await isLimited(db, ipBucket, LOGIN_FAILS_PER_IP, FIFTEEN_MIN))) {
+    return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  }
+
+  const rows = await db.query<{ id: string; email: string; password_hash: string }>(
+    `SELECT id, email, password_hash FROM users WHERE email = $1`,
+    [email],
+  )
+  const user = rows[0]
+  const ok = user ? await verifyPassword(user.password_hash, password) : (await verifyDummy(password), false)
+  if (!user || !ok) {
+    await recordAttempt(db, emailBucket)
+    await recordAttempt(db, ipBucket)
+    // Mismo mensaje exista o no el correo: no se puede averiguar qué cuentas hay.
+    return fail(401, 'Correo o contraseña incorrectos.')
+  }
+
+  await clearAttempts(db, emailBucket)
+  const token = await createSession(db, user.id)
+  return json({ user: { id: user.id, email: user.email } }, 200, [sessionCookie(token, request)])
+}
+
+export async function handleLogout(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  await deleteSession(getDb(), readCookie(request, SESSION_COOKIE))
+  return noContent([clearedSessionCookie(request)])
+}
+
+export async function handleMe(request: Request): Promise<Response> {
+  const user = await userForToken(getDb(), readCookie(request, SESSION_COOKIE))
+  if (!user) return fail(401, 'No has iniciado sesión.')
+  return json({ user })
+}

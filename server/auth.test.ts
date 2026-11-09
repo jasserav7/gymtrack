@@ -1,0 +1,167 @@
+import { PGlite } from '@electric-sql/pglite'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { handleLogin, handleLogout, handleMe, handleRegister } from './authHandlers.ts'
+import { setDb, type Db } from './db.ts'
+import { migrate } from './migrations.ts'
+import { SESSION_COOKIE } from './sessions.ts'
+
+const pg = new PGlite()
+const db: Db = { query: async (text, params) => (await pg.query(text, params as unknown[])).rows as never }
+const ORIGIN = 'https://gymtrack.test'
+const PASSWORD = 'clave-larga-segura-1'
+
+function post(path: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`${ORIGIN}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-real-ip': '1.2.3.4', ...headers },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Extrae "gt_session=valor" de la respuesta para reenviarlo como cookie. */
+function cookieOf(res: Response): string {
+  const raw = res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`)) ?? ''
+  return raw.split(';')[0]!
+}
+
+const me = (cookie?: string) => handleMe(new Request(`${ORIGIN}/api/auth/me`, { headers: cookie ? { cookie } : {} }))
+const register = (email: string, password = PASSWORD, headers?: Record<string, string>) =>
+  handleRegister(post('/api/auth/register', { email, password }, headers))
+const login = (email: string, password: string) => handleLogin(post('/api/auth/login', { email, password }))
+
+beforeAll(async () => {
+  setDb(db)
+  await migrate(db)
+})
+afterAll(() => setDb(undefined))
+beforeEach(async () => {
+  await pg.query('DELETE FROM sessions')
+  await pg.query('DELETE FROM users')
+  await pg.query('DELETE FROM auth_attempts')
+})
+
+describe('migraciones', () => {
+  it('son idempotentes', async () => {
+    expect(await migrate(db)).toEqual([])
+  })
+})
+
+describe('registro', () => {
+  it('crea la cuenta, normaliza el correo e inicia sesión con una cookie httpOnly', async () => {
+    const res = await register('  Ana@Correo.COM ')
+    expect(res.status).toBe(201)
+    expect(((await res.json()) as { user: { email: string } }).user.email).toBe('ana@correo.com')
+    const setCookie = res.headers.getSetCookie()[0]!
+    expect(setCookie).toMatch(/HttpOnly/)
+    expect(setCookie).toMatch(/SameSite=Lax/)
+    expect(setCookie).toMatch(/Secure/)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('guarda solo un hash argon2id con sal, nunca la contraseña', async () => {
+    await register('a@b.co')
+    const [row] = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows
+    expect(row!.password_hash.startsWith('$argon2id$')).toBe(true)
+    expect(row!.password_hash).not.toContain(PASSWORD)
+    // Dos cuentas con la misma contraseña no comparten hash (sal distinta).
+    await register('c@d.co')
+    const hashes = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows.map((r) => r.password_hash)
+    expect(new Set(hashes).size).toBe(2)
+  })
+
+  it('del token de sesión solo se guarda su hash', async () => {
+    const res = await register('a@b.co')
+    const token = cookieOf(res).split('=')[1]!
+    const rows = (await pg.query<{ token_hash: string }>('SELECT token_hash FROM sessions')).rows
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.token_hash).not.toBe(token)
+    expect(rows[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it.each([
+    ['correo inválido', { email: 'no-es-correo', password: PASSWORD }],
+    ['contraseña corta', { email: 'a@b.co', password: 'corta' }],
+    ['contraseña repetitiva', { email: 'a@b.co', password: 'aaaaaaaaaaaa' }],
+    ['contraseña igual al correo', { email: 'abcdefghij@b.co', password: 'abcdefghij@b.co' }],
+    ['sin contraseña', { email: 'a@b.co' }],
+  ])('rechaza %s', async (_name, body) => {
+    expect((await handleRegister(post('/api/auth/register', body))).status).toBe(400)
+  })
+
+  it('rechaza un correo ya registrado (aunque cambien mayúsculas)', async () => {
+    await register('a@b.co')
+    expect((await register('A@B.co')).status).toBe(409)
+  })
+
+  it('rechaza peticiones de otro sitio y cuerpos que no son JSON', async () => {
+    expect((await register('a@b.co', PASSWORD, { origin: 'https://malo.example' })).status).toBe(403)
+    const notJson = new Request(`${ORIGIN}/api/auth/register`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'text/plain' }, body: 'x' })
+    expect((await handleRegister(notJson)).status).toBe(400)
+  })
+
+  it('limita los registros por IP', async () => {
+    for (let i = 0; i < 10; i++) await register(`u${i}@b.co`)
+    expect((await register('otro@b.co')).status).toBe(429)
+  })
+})
+
+describe('inicio de sesión', () => {
+  beforeEach(async () => {
+    await register('ana@correo.com')
+    await pg.query('DELETE FROM auth_attempts')
+  })
+
+  it('entra con la contraseña correcta y la sesión funciona en /me', async () => {
+    const res = await login('ANA@correo.com', PASSWORD)
+    expect(res.status).toBe(200)
+    const who = await me(cookieOf(res))
+    expect(who.status).toBe(200)
+    expect(((await who.json()) as { user: { email: string } }).user.email).toBe('ana@correo.com')
+  })
+
+  it('da el mismo error con contraseña incorrecta y con un correo que no existe', async () => {
+    const wrong = await login('ana@correo.com', 'otra-clave-muy-larga')
+    const unknown = await login('nadie@correo.com', 'otra-clave-muy-larga')
+    expect(wrong.status).toBe(401)
+    expect(unknown.status).toBe(401)
+    expect(await wrong.json()).toEqual(await unknown.json())
+  })
+
+  it('bloquea tras 5 fallos, incluso con la contraseña correcta', async () => {
+    for (let i = 0; i < 5; i++) expect((await login('ana@correo.com', 'incorrecta-incorrecta')).status).toBe(401)
+    const locked = await login('ana@correo.com', PASSWORD)
+    expect(locked.status).toBe(429)
+    expect(locked.headers.get('retry-after')).toBe('900')
+  })
+
+  it('un inicio correcto reinicia el contador de fallos', async () => {
+    for (let i = 0; i < 4; i++) await login('ana@correo.com', 'incorrecta-incorrecta')
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(200)
+    expect((await login('ana@correo.com', 'incorrecta-incorrecta')).status).toBe(401)
+  })
+})
+
+describe('sesión', () => {
+  it('sin cookie, con cookie falsa o vencida: 401', async () => {
+    expect((await me()).status).toBe(401)
+    expect((await me(`${SESSION_COOKIE}=inventada`)).status).toBe(401)
+
+    const res = await register('a@b.co')
+    await pg.query(`UPDATE sessions SET expires_at = now() - interval '1 minute'`)
+    expect((await me(cookieOf(res))).status).toBe(401)
+  })
+
+  it('cerrar sesión invalida el token en el servidor y borra la cookie', async () => {
+    const cookie = cookieOf(await register('a@b.co'))
+    const out = await handleLogout(post('/api/auth/logout', {}, { cookie }))
+    expect(out.status).toBe(204)
+    expect(out.headers.getSetCookie()[0]).toMatch(/Max-Age=0/)
+    expect((await me(cookie)).status).toBe(401)
+  })
+
+  it('al borrar un usuario se borran sus sesiones', async () => {
+    await register('a@b.co')
+    await pg.query('DELETE FROM users')
+    expect((await pg.query('SELECT 1 FROM sessions')).rows).toHaveLength(0)
+  })
+})
