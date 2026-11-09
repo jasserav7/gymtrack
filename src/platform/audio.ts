@@ -42,9 +42,15 @@ export function playBeep(style: SoundStyle = DEFAULT_SOUND_STYLE): void {
       osc.frequency.value = tone.freq
       // Subida y bajada rápidas: sin chasquidos al empezar o terminar cada pitido.
       gain.gain.setValueAtTime(0.0001, t)
-      gain.gain.exponentialRampToValueAtTime(tone.peak, t + 0.008)
-      gain.gain.setValueAtTime(tone.peak, t + Math.max(0.008, tone.dur - 0.02))
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + tone.dur)
+      if (tone.shape === 'ring') {
+        // Campana: ataque casi instantáneo y caída exponencial hasta el final de la nota.
+        gain.gain.exponentialRampToValueAtTime(tone.peak, t + 0.004)
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + tone.dur)
+      } else {
+        gain.gain.exponentialRampToValueAtTime(tone.peak, t + 0.008)
+        gain.gain.setValueAtTime(tone.peak, t + Math.max(0.008, tone.dur - 0.02))
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + tone.dur)
+      }
       osc.connect(gain).connect(ctx.destination)
       osc.start(t)
       osc.stop(t + tone.dur + 0.02)

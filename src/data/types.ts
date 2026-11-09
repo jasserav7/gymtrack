@@ -24,7 +24,7 @@ export interface Settings {
   stepsGoal?: number
   /** Sonido al terminar el descanso. */
   timerSound: boolean
-  /** Cómo suena el aviso de fin de descanso. Ausente = «intenso». */
+  /** Cómo suena el aviso de fin de descanso. Ausente = «ding». */
   timerSoundStyle?: SoundStyle
   timerVibration: boolean
   /** Notificación al terminar el descanso con la app en segundo plano (si el usuario dio permiso). Ausente = activada. */

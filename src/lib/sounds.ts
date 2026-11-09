@@ -1,12 +1,13 @@
 // Sonidos del temporizador como datos puros (sin Web Audio): `platform/audio.ts` los reproduce.
 
-export const SOUND_STYLES = ['suave', 'intenso', 'alarma'] as const
+export const SOUND_STYLES = ['ding', 'suave', 'intenso', 'alarma'] as const
 export type SoundStyle = (typeof SOUND_STYLES)[number]
 
 /** Estilo por defecto (también para ajustes guardados antes de existir el selector). */
-export const DEFAULT_SOUND_STYLE: SoundStyle = 'intenso'
+export const DEFAULT_SOUND_STYLE: SoundStyle = 'ding'
 
 export const SOUND_STYLE_LABELS: Record<SoundStyle, { label: string; hint: string }> = {
+  ding: { label: 'Ding', hint: 'Dos campanadas suaves: se nota sin ser estridente.' },
   suave: { label: 'Suave', hint: 'Tres pitidos redondos y discretos.' },
   intenso: { label: 'Intenso', hint: 'Cinco pitidos agudos y cortantes; se oyen sobre el ruido del gimnasio.' },
   alarma: { label: 'Alarma', hint: 'Dos tonos alternados, como un reloj de cuenta atrás. El más fuerte.' },
@@ -19,6 +20,23 @@ export interface Tone {
   freq: number
   wave: OscillatorType
   peak: number
+  /**
+   * `beep`: sube, se mantiene y baja (pitidos). `ring`: ataque instantáneo y caída exponencial durante toda la nota
+   * (campana: suena y se va apagando). Ausente = `beep`.
+   */
+  shape?: 'beep' | 'ring'
+}
+
+/**
+ * Una campanada: la nota fundamental más dos parciales inarmónicos (×2,76 y ×5,4, como en una campana de verdad),
+ * cada uno más débil y que se apaga antes. Así suena a «ding» y no a pitido.
+ */
+function bell(at: number, freq: number, level: number): Tone[] {
+  return [
+    { at, dur: 1.1, freq, wave: 'sine', peak: 0.5 * level, shape: 'ring' },
+    { at, dur: 0.5, freq: freq * 2.76, wave: 'sine', peak: 0.18 * level, shape: 'ring' },
+    { at, dur: 0.25, freq: freq * 5.4, wave: 'sine', peak: 0.06 * level, shape: 'ring' },
+  ]
 }
 
 /**
@@ -27,6 +45,10 @@ export interface Tone {
  */
 export function tonesFor(style: SoundStyle): Tone[] {
   switch (style) {
+    case 'ding':
+      // Dos campanadas (Do6 ≈ 1046 Hz); la segunda un poco más suave. Volumen ajustado para que su golpe inicial se oiga al nivel de «suave» aunque luego se apague.
+      return [...bell(0, 1046.5, 1.15), ...bell(0.45, 1046.5, 0.92)]
+
     case 'suave':
       return Array.from({ length: 3 }, (_, i) => ({ at: i * 0.3, dur: 0.2, freq: 880, wave: 'sine' as const, peak: 0.5 }))
 

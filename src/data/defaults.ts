@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   factors: { ...DEFAULT_FACTORS },
   weekMap: DEFAULT_WEEK_MAP,
   timerSound: true,
-  timerSoundStyle: 'intenso',
+  timerSoundStyle: 'ding',
   timerVibration: true,
   timerNotification: true,
 }
