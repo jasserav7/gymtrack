@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getRepositories } from '../data/repositories'
 import type {
+  BodyLog,
+  BodyLogKind,
   DateKey,
   DayOverride,
   Exercise,
@@ -55,6 +57,10 @@ export function useSessions(): Session[] | undefined {
 
 export function useRestTimer(): RestTimerState | null | undefined {
   return useLiveQuery(async () => (await repos.restTimer.get()) ?? null, [])
+}
+
+export function useBodyLogs(kind?: BodyLogKind): BodyLog[] | undefined {
+  return useLiveQuery(() => repos.bodyLogs.list(kind), [kind])
 }
 
 export { repos }

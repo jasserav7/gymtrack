@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
-import { ComingSoon } from './features/placeholder/ComingSoon'
+import { ProgressPage } from './features/progress/ProgressPage'
+import { HistoryPage } from './features/training/HistoryPage'
 import { SessionPage } from './features/training/SessionPage'
 import { TrainingPage } from './features/training/TrainingPage'
 import { ExercisesPage, RoutineEditorPage } from './features/training/TrainingRoutes'
@@ -33,7 +34,8 @@ export default function App() {
           <Route path="entrenamiento/ejercicios" element={<ExercisesPage />} />
           <Route path="entrenamiento/rutina/:id" element={<RoutineEditorPage />} />
           <Route path="entrenamiento/sesion" element={<SessionPage />} />
-          <Route path="progreso" element={<ComingSoon title="Progreso" phase={4} />} />
+          <Route path="entrenamiento/historial" element={<HistoryPage />} />
+          <Route path="progreso" element={<ProgressPage />} />
           <Route path="ajustes" element={<SettingsPage />} />
           <Route path="*" element={<TodayPage />} />
         </Route>

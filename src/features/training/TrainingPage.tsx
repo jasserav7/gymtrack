@@ -70,10 +70,13 @@ export function TrainingPage() {
         ))}
       </section>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         <button type="button" className="btn" disabled={!!active} onClick={() => void start()}>
           Entrenamiento vacío
         </button>
+        <Link to="/entrenamiento/historial" className="btn">
+          Historial y progreso
+        </Link>
         <Link to="/entrenamiento/ejercicios" className="btn">
           Biblioteca de ejercicios
         </Link>

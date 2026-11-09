@@ -22,6 +22,8 @@ export interface Settings {
   timerVibration: boolean
   /** Versión de los datos iniciales (catálogo y rutinas) ya cargados. */
   seedVersion?: number
+  /** Fecha en que el usuario aplicó por última vez una sugerencia de ajuste semanal. */
+  lastAdjustmentDate?: DateKey
 }
 
 export type MealCategory = 'desayuno' | 'almuerzo' | 'cena' | 'snacks'
