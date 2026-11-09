@@ -55,7 +55,7 @@ export function TodayPage() {
       <section aria-label="Tipo de día" className="card">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold">Tipo de día</h2>
-          <span className="text-xs text-zinc-500">{override ? 'Cambiado a mano' : 'Automático'}</span>
+          <span className="text-xs text-zinc-400">{override ? 'Cambiado a mano' : 'Automático'}</span>
         </div>
         <div role="radiogroup" aria-label="Tipo de día" className="grid grid-cols-3 gap-2">
           {DAY_TYPES.map((t) => (

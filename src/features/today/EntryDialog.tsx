@@ -143,7 +143,7 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
               onChange={(e) => setQuery(e.target.value)}
             />
             {list.length === 0 ? (
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-zinc-400">
                 {(foods ?? []).length === 0
                   ? 'Aún no tienes alimentos guardados. Crea uno abajo y marca "Guardar como alimento".'
                   : 'Sin resultados.'}

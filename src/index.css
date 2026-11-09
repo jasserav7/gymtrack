@@ -29,7 +29,7 @@ body {
     @apply rounded-2xl bg-zinc-900 p-4;
   }
   .input {
-    @apply min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-500;
+    @apply min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;
   }
   .input[aria-invalid='true'] {
     @apply border-red-500;

@@ -1,3 +1,4 @@
+import type { Backup } from '../backup'
 import type {
   BodyLog,
   BodyLogKind,
@@ -81,6 +82,13 @@ export interface RestTimerRepository {
   clear(): Promise<void>
 }
 
+export interface DataRepository {
+  /** Todos los datos del usuario (sin el temporizador de descanso, que es transitorio). */
+  exportAll(): Promise<Backup>
+  /** Reemplaza TODOS los datos actuales por los de la copia, de forma atómica. */
+  importAll(backup: Backup): Promise<void>
+}
+
 export interface Repositories {
   settings: SettingsRepository
   foods: FoodRepository
@@ -91,6 +99,7 @@ export interface Repositories {
   sessions: SessionRepository
   bodyLogs: BodyLogRepository
   restTimer: RestTimerRepository
+  data: DataRepository
 }
 
 export { getRepositories } from './dexie'

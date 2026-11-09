@@ -148,7 +148,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           </button>
         )}
       </div>
-      <p className="text-center text-xs text-zinc-600">
+      <p className="text-center text-xs text-zinc-400">
         <Link to="/entrenamiento" className="underline">
           Salir sin terminar
         </Link>{' '}
@@ -182,7 +182,7 @@ function ExerciseBlock({ ex, name, prev, onToggle, onPatch, onAddSet, onRemoveSe
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-semibold">{name}</h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-400">
             {ex.targets.length > 0 &&
               (sameTarget && target
                 ? `Objetivo: ${ex.targets.length} × ${formatRepRange(target)} reps · `
@@ -210,7 +210,7 @@ function ExerciseBlock({ ex, name, prev, onToggle, onPatch, onAddSet, onRemoveSe
 
       <table className="mt-3 w-full text-sm">
         <thead>
-          <tr className="text-xs uppercase text-zinc-500">
+          <tr className="text-xs uppercase text-zinc-400">
             <th className="w-8 text-left font-medium">Serie</th>
             <th className="font-medium">Anterior</th>
             <th className="font-medium">Kg</th>

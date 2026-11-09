@@ -11,9 +11,6 @@ import type {
   Template,
 } from './types'
 
-/** Versión del formato de exportación/importación JSON. */
-export const SCHEMA_VERSION = 1
-
 export class RecompDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>
   foods!: EntityTable<Food, 'id'>

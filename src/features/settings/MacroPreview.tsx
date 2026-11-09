@@ -29,7 +29,7 @@ export function MacroPreview({ profile }: { profile: NutritionProfile }) {
               <span>C {all[d].carbsG} g</span>
               <span>G {all[d].fatG} g</span>
             </div>
-            <div className="mt-1 text-xs text-zinc-500">Mantenimiento {all[d].maintenance} kcal</div>
+            <div className="mt-1 text-xs text-zinc-400">Mantenimiento {all[d].maintenance} kcal</div>
           </div>
         ))}
       </div>

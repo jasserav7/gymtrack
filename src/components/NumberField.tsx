@@ -49,13 +49,13 @@ export function NumberField({ id, label, value, onChange, min, max, suffix, hint
           }}
         />
         {suffix && (
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-zinc-500">
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-zinc-400">
             {suffix}
           </span>
         )}
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-500">
+        <p id={`${id}-hint`} className="mt-1 text-xs text-zinc-400">
           {hint}
         </p>
       )}

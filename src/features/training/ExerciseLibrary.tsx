@@ -69,7 +69,7 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
         <input id="lib-search" type="search" className="input" placeholder="Buscar ejercicios…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
-      <p className="text-xs text-zinc-500" aria-live="polite">
+      <p className="text-xs text-zinc-400" aria-live="polite">
         {list.length} ejercicio{list.length === 1 ? '' : 's'}
       </p>
 
@@ -109,7 +109,7 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
           )
         })}
       </ul>
-      {list.length === 0 && <p className="text-sm text-zinc-500">Sin resultados.</p>}
+      {list.length === 0 && <p className="text-sm text-zinc-400">Sin resultados.</p>}
 
       {form && (
         <ExerciseForm

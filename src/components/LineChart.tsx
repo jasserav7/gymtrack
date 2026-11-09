@@ -44,7 +44,7 @@ export function LineChart({ series, ariaLabel, yFormat = (y) => String(Math.roun
   if (all.length === 0) {
     return (
       <div ref={ref} className="w-full">
-        <p className="text-sm text-zinc-500">Sin datos todavía.</p>
+        <p className="text-sm text-zinc-400">Sin datos todavía.</p>
       </div>
     )
   }

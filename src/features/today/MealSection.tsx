@@ -18,7 +18,7 @@ export function MealSection({ category, entries, onAdd, onEdit }: Props) {
           <h2 id={headingId} className="font-semibold">
             {MEAL_LABELS[category]}
           </h2>
-          <p className="text-xs tabular-nums text-zinc-500">{total.kcal} kcal</p>
+          <p className="text-xs tabular-nums text-zinc-400">{total.kcal} kcal</p>
         </div>
         <button type="button" className="btn" onClick={onAdd} aria-label={`Añadir a ${MEAL_LABELS[category]}`}>
           + Añadir
@@ -36,7 +36,7 @@ export function MealSection({ category, entries, onAdd, onEdit }: Props) {
               >
                 <span className="min-w-0">
                   <span className="block truncate">{e.name}</span>
-                  <span className="block text-xs text-zinc-500">
+                  <span className="block text-xs text-zinc-400">
                     {e.amount} {e.unit === 'g' ? 'g' : e.amount === 1 ? 'porción' : 'porciones'} · P {e.protein} · C{' '}
                     {e.carbs} · G {e.fat}
                   </span>

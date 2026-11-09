@@ -90,7 +90,7 @@ export function ProgressPage() {
 
       <RecentLogs logs={logs} />
 
-      <p className="text-center text-xs text-zinc-500">
+      <p className="text-center text-xs text-zinc-400">
         Las cifras son estimaciones y no reemplazan a un profesional de la salud.
       </p>
     </div>
@@ -102,7 +102,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
     <div className="card p-3">
       <div className="text-xs text-zinc-400">{label}</div>
       <div className="text-lg font-bold tabular-nums">{value}</div>
-      {hint && <div className="text-[11px] text-zinc-500">{hint}</div>}
+      {hint && <div className="text-[11px] text-zinc-400">{hint}</div>}
     </div>
   )
 }
@@ -156,7 +156,7 @@ function LogForm({ settings, lastWeight, lastWaist }: { settings: Settings; last
           {saved}
         </p>
       )}
-      <p className="text-xs text-zinc-500">Pésate 3-4 veces por semana, en ayunas y en condiciones parecidas. Mide la cintura una vez por semana.</p>
+      <p className="text-xs text-zinc-400">Pésate 3-4 veces por semana, en ayunas y en condiciones parecidas. Mide la cintura una vez por semana.</p>
     </section>
   )
 }
@@ -219,7 +219,7 @@ function AdjustmentPanel({ settings, weights, waists, avg7 }: PanelProps) {
       <h2 id="adj-h" className="font-semibold">
         Ajuste semanal
       </h2>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-zinc-400">
         Se evalúa con tus últimas {3} semanas. Son solo sugerencias: nada cambia hasta que tú lo apliques.
         {settings.lastAdjustmentDate && (
           <>

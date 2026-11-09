@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { InstallBanner } from './InstallBanner'
 import { RestTimerBar } from './RestTimerBar'
 
 const ICONS: Record<string, ReactNode> = {
@@ -63,6 +64,7 @@ export function AppShell() {
       </aside>
 
       <main className="mx-auto w-full max-w-3xl flex-1 p-4 pb-44 md:pb-28">
+        <InstallBanner />
         <Outlet />
       </main>
 

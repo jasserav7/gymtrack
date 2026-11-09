@@ -110,7 +110,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
           {stats.exercises} ejercicios · {stats.sets} series
         </p>
         {preview && (
-          <p className="mt-1 truncate text-xs text-zinc-500">
+          <p className="mt-1 truncate text-xs text-zinc-400">
             {preview}
             {template.exercises.length > 3 ? '…' : ''}
           </p>
@@ -136,7 +136,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
           </button>
         )}
       </div>
-      {!canStart && <p className="text-xs text-zinc-500">Termina tu entrenamiento en curso para empezar otro.</p>}
+      {!canStart && <p className="text-xs text-zinc-400">Termina tu entrenamiento en curso para empezar otro.</p>}
     </article>
   )
 }

@@ -103,7 +103,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <div>
             <label htmlFor="protein" className="label">
               Proteína: <span className="tabular-nums text-emerald-400">{draft.proteinPerKg.toFixed(2)} g/kg</span>{' '}
-              <span className="text-zinc-500">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>
+              <span className="text-zinc-400">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>
             </label>
             <input
               id="protein"
@@ -115,7 +115,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
               value={draft.proteinPerKg}
               onChange={(e) => update({ proteinPerKg: Number(e.target.value) })}
             />
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-400">
               Recomendado ({LIMITS.proteinPerKg.recommendedMin}-{LIMITS.proteinPerKg.recommendedMax} g/kg).
               Permitido {LIMITS.proteinPerKg.min}-{LIMITS.proteinPerKg.max}.
             </p>
@@ -242,7 +242,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           </label>
         )}
 
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-zinc-400">
           Las cifras son estimaciones y no reemplazan a un profesional de la salud.
         </p>
 

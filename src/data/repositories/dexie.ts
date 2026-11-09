@@ -1,3 +1,4 @@
+import { BACKUP_FORMAT, SCHEMA_VERSION, type Backup } from '../backup'
 import { db as defaultDb, type RecompDB } from '../db'
 import type { Repositories } from './index'
 
@@ -93,6 +94,51 @@ export function createDexieRepositories(db: RecompDB): Repositories {
         await db.restTimer.put(s)
       },
       clear: () => db.restTimer.delete('rest'),
+    },
+    data: {
+      exportAll: async (): Promise<Backup> => ({
+        format: BACKUP_FORMAT,
+        schemaVersion: SCHEMA_VERSION,
+        exportedAt: new Date().toISOString(),
+        data: {
+          settings: await db.settings.toArray(),
+          foods: await db.foods.toArray(),
+          mealEntries: await db.mealEntries.toArray(),
+          dayOverrides: await db.dayOverrides.toArray(),
+          exercises: await db.exercises.toArray(),
+          templates: await db.templates.toArray(),
+          sessions: await db.sessions.toArray(),
+          bodyLogs: await db.bodyLogs.toArray(),
+        },
+      }),
+      importAll: async (backup) => {
+        const { data } = backup
+        await db.transaction(
+          'rw',
+          [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer],
+          async () => {
+            await Promise.all([
+              db.settings.clear(),
+              db.foods.clear(),
+              db.mealEntries.clear(),
+              db.dayOverrides.clear(),
+              db.exercises.clear(),
+              db.templates.clear(),
+              db.sessions.clear(),
+              db.bodyLogs.clear(),
+              db.restTimer.clear(),
+            ])
+            await db.settings.bulkPut(data.settings)
+            await db.foods.bulkPut(data.foods)
+            await db.mealEntries.bulkPut(data.mealEntries)
+            await db.dayOverrides.bulkPut(data.dayOverrides)
+            await db.exercises.bulkPut(data.exercises)
+            await db.templates.bulkPut(data.templates)
+            await db.sessions.bulkPut(data.sessions)
+            await db.bodyLogs.bulkPut(data.bodyLogs)
+          },
+        )
+      },
     },
   }
 }

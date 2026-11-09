@@ -188,7 +188,7 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{name}</h2>
           {exercise && (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-400">
               {exercise.muscle} · {exercise.equipment}
             </p>
           )}
@@ -251,7 +251,7 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
 
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-xs uppercase text-zinc-500">
+            <tr className="text-xs uppercase text-zinc-400">
               <th className="w-10 text-left font-medium">Serie</th>
               <th className="font-medium">Kg</th>
               <th className="font-medium">Reps mín</th>
