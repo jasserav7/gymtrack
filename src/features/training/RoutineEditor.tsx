@@ -17,6 +17,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { CellInput } from '../../components/CellInput'
+import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
+import { ExerciseThumb } from '../../components/ExerciseThumb'
 import { newId } from '../../data/defaults'
 import type { Exercise, Template, TemplateExercise } from '../../data/types'
 import { repos, useExercises, useTemplates } from '../../hooks/data'
@@ -164,6 +166,7 @@ interface CardProps {
 function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }: CardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id })
   const [menu, setMenu] = useState(false)
+  const [info, setInfo] = useState(false)
   const name = exercise?.name ?? 'Ejercicio eliminado'
 
   const patchSet = (i: number, patch: Partial<TemplateExercise['sets'][number]>) =>
@@ -183,8 +186,11 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
           {...attributes}
           {...listeners}
         >
-          ⠿
+          <svg width="14" height="20" viewBox="0 0 14 20" fill="#a1a1aa" aria-hidden="true">
+            {[3, 10].flatMap((x) => [4, 10, 16].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.8" />))}
+          </svg>
         </button>
+        <ExerciseThumb exercise={exercise} onClick={exercise ? () => setInfo(true) : undefined} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{name}</h2>
           {exercise && (
@@ -203,6 +209,8 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
           ⋮
         </button>
       </div>
+
+      {info && exercise && <ExerciseInfoDialog exercise={exercise} onClose={() => setInfo(false)} />}
 
       {menu && (
         <div className="mt-2 flex flex-wrap gap-2 rounded-lg bg-zinc-950 p-2">

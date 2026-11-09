@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
+import { ExerciseThumb } from '../../components/ExerciseThumb'
 import { Modal } from '../../components/Modal'
 import { newId } from '../../data/defaults'
 import { EQUIPMENT, MUSCLES, type Equipment, type Exercise, type Muscle } from '../../data/types'
@@ -18,6 +20,7 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
   const [muscle, setMuscle] = useState<Muscle | ''>('')
   const [equipment, setEquipment] = useState<Equipment | ''>('')
   const [form, setForm] = useState<{ exercise?: Exercise } | null>(null)
+  const [info, setInfo] = useState<Exercise | null>(null)
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (exercises ?? [])
@@ -91,11 +94,13 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
                   >
                     {isSelected ? '✓' : ''}
                   </span>
+                  <ExerciseThumb exercise={e} size={44} />
                   <ExerciseText exercise={e} />
                 </button>
               ) : (
                 <>
-                  <div className="flex min-h-12 flex-1 items-center px-2 py-1">
+                  <div className="flex min-h-12 flex-1 items-center gap-3 px-2 py-1">
+                    <ExerciseThumb exercise={e} size={44} onClick={() => setInfo(e)} />
                     <ExerciseText exercise={e} />
                   </div>
                   {e.isCustom && (
@@ -105,11 +110,18 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
                   )}
                 </>
               )}
+              {mode === 'pick' && (
+                <button type="button" className="btn btn-ghost" aria-label={`Ver cómo se hace: ${e.name}`} onClick={() => setInfo(e)}>
+                  ⓘ
+                </button>
+              )}
             </li>
           )
         })}
       </ul>
       {list.length === 0 && <p className="text-sm text-zinc-400">Sin resultados.</p>}
+
+      {info && <ExerciseInfoDialog exercise={info} onClose={() => setInfo(null)} />}
 
       {form && (
         <ExerciseForm

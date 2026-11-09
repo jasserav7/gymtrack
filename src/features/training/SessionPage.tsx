@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { CellInput } from '../../components/CellInput'
+import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
+import { ExerciseThumb } from '../../components/ExerciseThumb'
 import { newId } from '../../data/defaults'
 import type { Exercise, Session, SessionExercise } from '../../data/types'
 import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
@@ -124,6 +126,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           key={ex.id}
           ex={ex}
           name={byId.get(ex.exerciseId)?.name ?? 'Ejercicio eliminado'}
+          exercise={byId.get(ex.exerciseId)}
           prev={previous.get(ex.exerciseId)}
           onToggle={(setIdx) => toggleDone(exIdx, setIdx)}
           onPatch={(setIdx, patch) => commit(updateSessionSet(session, exIdx, setIdx, patch))}
@@ -163,6 +166,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
 interface BlockProps {
   ex: SessionExercise
   name: string
+  exercise?: Exercise
   prev: Session['exercises'][number]['sets'] | undefined
   onToggle: (setIdx: number) => void
   onPatch: (setIdx: number, patch: Partial<SessionExercise['sets'][number]>) => void
@@ -171,8 +175,9 @@ interface BlockProps {
   onRemove: () => void
 }
 
-function ExerciseBlock({ ex, name, prev, onToggle, onPatch, onAddSet, onRemoveSet, onRemove }: BlockProps) {
+function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onAddSet, onRemoveSet, onRemove }: BlockProps) {
   const [menu, setMenu] = useState(false)
+  const [info, setInfo] = useState(false)
   const suggestion = suggestProgression(prev, ex.targets)
   const target = ex.targets[0]
   const sameTarget = ex.targets.length > 0 && ex.targets.every((t) => t.repsMin === target?.repsMin && t.repsMax === target?.repsMax)
@@ -180,7 +185,9 @@ function ExerciseBlock({ ex, name, prev, onToggle, onPatch, onAddSet, onRemoveSe
   return (
     <section className="card" aria-label={name}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-start gap-3">
+          <ExerciseThumb exercise={exercise} onClick={exercise ? () => setInfo(true) : undefined} />
+          <div className="min-w-0">
           <h2 className="font-semibold">{name}</h2>
           <p className="text-xs text-zinc-400">
             {ex.targets.length > 0 &&
@@ -189,11 +196,13 @@ function ExerciseBlock({ ex, name, prev, onToggle, onPatch, onAddSet, onRemoveSe
                 : `Objetivo: ${ex.targets.map(formatRepRange).join(' / ')} reps · `)}
             Descanso {formatClock(ex.restSec)}
           </p>
+          </div>
         </div>
         <button type="button" className="btn btn-ghost" aria-label={`Más opciones de ${name}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           ⋮
         </button>
       </div>
+      {info && exercise && <ExerciseInfoDialog exercise={exercise} onClose={() => setInfo(false)} />}
       {menu && (
         <div className="mt-2 flex">
           <button type="button" className="btn btn-danger ml-auto" onClick={onRemove}>

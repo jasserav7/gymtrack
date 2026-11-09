@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Recomp',
-        short_name: 'Recomp',
+        name: 'GymTrack',
+        short_name: 'GymTrack',
         description: 'Calorías, macros y entrenamiento para tu recomposición corporal.',
         lang: 'es',
         start_url: '/',
@@ -32,6 +32,19 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Fotos de ejercicios (CDN jsDelivr): se guardan al verlas para poder verlas sin conexión.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }: { url: URL }) =>
+              url.origin === 'https://cdn.jsdelivr.net' && url.pathname.startsWith('/gh/yuhonas/free-exercise-db@'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-images',
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],
