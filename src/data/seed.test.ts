@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { RecompDB } from './db'
+import { GymTrackDB } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import { EXERCISE_CATALOG } from './exerciseCatalog'
 import { createDexieRepositories } from './repositories/dexie'
@@ -40,7 +40,7 @@ describe('seed de rutinas', () => {
 
 describe('ensureSeed', () => {
   it('es idempotente y respeta lo que borró o editó el usuario', async () => {
-    const repos = createDexieRepositories(new RecompDB('seed-test'))
+    const repos = createDexieRepositories(new GymTrackDB('seed-test'))
     // Sin ajustes aún: no hace nada.
     await ensureSeed(repos)
     expect(await repos.templates.list()).toHaveLength(0)

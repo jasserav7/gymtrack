@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { RecompDB } from '../db'
+import { GymTrackDB } from '../db'
 import { DEFAULT_SETTINGS } from '../defaults'
 import type { Exercise, Session } from '../types'
 import { createDexieRepositories } from './dexie'
@@ -9,7 +9,7 @@ let repos: ReturnType<typeof createDexieRepositories>
 let n = 0
 
 beforeEach(() => {
-  repos = createDexieRepositories(new RecompDB(`test-${n++}`))
+  repos = createDexieRepositories(new GymTrackDB(`test-${n++}`))
 })
 
 describe('repositorios Dexie', () => {

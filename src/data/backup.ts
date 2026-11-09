@@ -11,7 +11,9 @@ import type {
   Template,
 } from './types'
 
-export const BACKUP_FORMAT = 'recomp-backup'
+export const BACKUP_FORMAT = 'gymtrack-backup'
+/** Nombre que tenía el formato antes de llamarse GymTrack; se sigue aceptando al importar. */
+const LEGACY_FORMAT = 'recomp-backup'
 /** Versión del formato. Súbela (y añade una migración en `parseBackup`) si cambia el modelo de datos. */
 export const SCHEMA_VERSION = 1
 
@@ -83,15 +85,15 @@ export function parseBackup(text: string): BackupResult {
   } catch {
     return { ok: false, error: 'El archivo no es un JSON válido.' }
   }
-  if (!isObj(raw) || raw.format !== BACKUP_FORMAT) {
-    return { ok: false, error: 'Este archivo no es una copia de seguridad de Recomp.' }
+  if (!isObj(raw) || (raw.format !== BACKUP_FORMAT && raw.format !== LEGACY_FORMAT)) {
+    return { ok: false, error: 'Este archivo no es una copia de seguridad de GymTrack.' }
   }
   const version = raw.schemaVersion
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
     return { ok: false, error: 'La copia no indica una versión válida.' }
   }
   if (version > SCHEMA_VERSION) {
-    return { ok: false, error: 'La copia fue creada con una versión más nueva de Recomp. Actualiza la app e inténtalo de nuevo.' }
+    return { ok: false, error: 'La copia fue creada con una versión más nueva de GymTrack. Actualiza la app e inténtalo de nuevo.' }
   }
   // Aquí irían las migraciones de versiones antiguas (version < SCHEMA_VERSION).
 
@@ -125,5 +127,5 @@ export function summarizeBackup(b: Backup): Array<{ label: string; count: number
 
 export function backupFilename(date: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
-  return `recomp-backup-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}.json`
+  return `gymtrack-backup-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}.json`
 }

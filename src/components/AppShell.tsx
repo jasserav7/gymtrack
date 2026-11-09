@@ -45,7 +45,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh md:flex">
       <aside className="hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
-        <div className="mb-6 text-xl font-bold text-emerald-400">Recomp</div>
+        <div className="mb-6 text-xl font-bold text-emerald-400">GymTrack</div>
         <nav aria-label="Principal" className="flex flex-col gap-1">
           {LINKS.map((l) => (
             <NavLink

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { backupFilename, parseBackup, summarizeBackup, SCHEMA_VERSION } from './backup'
-import { RecompDB } from './db'
+import { GymTrackDB } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import { EXERCISE_CATALOG } from './exerciseCatalog'
 import { createDexieRepositories } from './repositories/dexie'
@@ -9,7 +9,7 @@ import { seedTemplates } from './seed'
 import type { Repositories } from './repositories'
 
 let n = 0
-const fresh = () => createDexieRepositories(new RecompDB(`backup-test-${n++}`))
+const fresh = () => createDexieRepositories(new GymTrackDB(`backup-test-${n++}`))
 
 /** Llena una base con al menos un registro en cada tabla. */
 async function populate(r: Repositories) {
@@ -66,7 +66,7 @@ describe('exportar e importar JSON', () => {
   })
 
   it('el nombre del archivo lleva la fecha local', () => {
-    expect(backupFilename(new Date(2026, 0, 5))).toBe('recomp-backup-2026-01-05.json')
+    expect(backupFilename(new Date(2026, 0, 5))).toBe('gymtrack-backup-2026-01-05.json')
   })
 })
 
@@ -77,6 +77,12 @@ describe('parseBackup rechaza archivos inválidos', () => {
     expect(parseBackup('{no es json')).toMatchObject({ ok: false })
     expect(parseBackup('{"hola": 1}')).toMatchObject({ ok: false })
     expect(parseBackup('[]')).toMatchObject({ ok: false })
+  })
+
+  it('acepta el formato antiguo "recomp-backup"', async () => {
+    const b = await valid()
+    b.format = 'recomp-backup'
+    expect(parseBackup(JSON.stringify(b)).ok).toBe(true)
   })
 
   it('versión más nueva', async () => {
@@ -103,7 +109,7 @@ describe('parseBackup rechaza archivos inválidos', () => {
     const a = fresh()
     await populate(a)
     const before = (await a.data.exportAll()).data
-    expect(parseBackup('{"format":"recomp-backup","schemaVersion":1,"data":{}}').ok).toBe(false)
+    expect(parseBackup('{"format":"gymtrack-backup","schemaVersion":1,"data":{}}').ok).toBe(false)
     expect((await a.data.exportAll()).data).toEqual(before)
   })
 })

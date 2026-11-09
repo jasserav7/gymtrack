@@ -12,7 +12,7 @@ export function InstallBanner({ persistent = false }: { persistent?: boolean }) 
   return (
     <aside
       className="relative mb-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/40 p-4"
-      aria-label="Instalar Recomp"
+      aria-label="Instalar GymTrack"
     >
       {!persistent && (
         <button
@@ -24,7 +24,7 @@ export function InstallBanner({ persistent = false }: { persistent?: boolean }) 
           ✕
         </button>
       )}
-      <h2 className="pr-10 font-semibold text-emerald-300">Instala Recomp en tu dispositivo</h2>
+      <h2 className="pr-10 font-semibold text-emerald-300">Instala GymTrack en tu dispositivo</h2>
       {install.canPrompt ? (
         <>
           <p className="mt-1 text-sm text-zinc-300">
@@ -43,7 +43,7 @@ export function InstallBanner({ persistent = false }: { persistent?: boolean }) 
             Elige <strong>Añadir a pantalla de inicio</strong>.
           </li>
           <li>
-            Pulsa <strong>Añadir</strong> y abre Recomp desde el nuevo icono.
+            Pulsa <strong>Añadir</strong> y abre GymTrack desde el nuevo icono.
           </li>
         </ol>
       ) : (

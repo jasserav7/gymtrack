@@ -11,7 +11,7 @@ import type {
   Template,
 } from './types'
 
-export class RecompDB extends Dexie {
+export class GymTrackDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>
   foods!: EntityTable<Food, 'id'>
   mealEntries!: EntityTable<MealEntry, 'id'>
@@ -22,6 +22,7 @@ export class RecompDB extends Dexie {
   bodyLogs!: EntityTable<BodyLog, 'id'>
   restTimer!: EntityTable<RestTimerState, 'id'>
 
+  /** El nombre interno de la base sigue siendo 'recomp' (antiguo nombre de la app) para no perder los datos ya guardados. */
   constructor(name = 'recomp') {
     super(name)
     this.version(1).stores({
@@ -38,4 +39,4 @@ export class RecompDB extends Dexie {
   }
 }
 
-export const db = new RecompDB()
+export const db = new GymTrackDB()

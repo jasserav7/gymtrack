@@ -6,7 +6,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-const DISMISS_KEY = 'recomp:install-dismissed'
+const DISMISS_KEY = 'gymtrack:install-dismissed'
 const DISMISS_DAYS = 14
 
 function readDismissed(): boolean {

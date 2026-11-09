@@ -1,9 +1,9 @@
 import { BACKUP_FORMAT, SCHEMA_VERSION, type Backup } from '../backup'
-import { db as defaultDb, type RecompDB } from '../db'
+import { db as defaultDb, type GymTrackDB } from '../db'
 import type { Repositories } from './index'
 
 /** Implementación local-first con IndexedDB (Dexie). */
-export function createDexieRepositories(db: RecompDB): Repositories {
+export function createDexieRepositories(db: GymTrackDB): Repositories {
   return {
     settings: {
       get: () => db.settings.get('main'),
