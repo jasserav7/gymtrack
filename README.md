@@ -2,7 +2,7 @@
 
 PWA instalable para recomposición corporal: **tracker de calorías/macros** + **tracker de entrenamiento** con temporizador de descanso. Interfaz en español (LatAm), mobile-first, tema oscuro. Funciona en PC, Android e iOS desde el navegador y se puede instalar en la pantalla de inicio.
 
-Local-first: todos los datos viven en el dispositivo (IndexedDB). No hay backend, cuentas ni analítica.
+Local-first con cuentas: los datos viven en el dispositivo (IndexedDB) y se accede con correo y contraseña (backend en Vercel Functions + Neon Postgres). Sin analítica. La sincronización de datos entre dispositivos está en desarrollo.
 
 ## Funciones
 
@@ -51,7 +51,7 @@ src/
   features/     # onboarding/ajustes, hoy, entrenamiento, progreso
 ```
 
-La UI nunca importa Dexie directamente: pasa por las interfaces de `src/data/repositories/index.ts`. Para añadir un backend (FastAPI + Postgres) basta con otra implementación de esas interfaces.
+La UI nunca importa Dexie directamente: pasa por las interfaces de `src/data/repositories/index.ts`. El backend de cuentas está en `api/` y `server/` (ver CLAUDE.md, «Cuentas y backend»). Para ejecutarlo en local: crea `.env.local` con `DATABASE_URL` (Postgres/Neon), `npm run db:migrate` y `npm run dev`.
 
 ## Instalación como app
 
@@ -100,4 +100,4 @@ Ajustes → **Copia de seguridad**.
 
 ## Fuera del MVP
 
-Escáner de código de barras; backend y sincronización; unidades en lb/in; imágenes de ejercicios y mapa muscular.
+Escáner de código de barras; sincronización de datos entre dispositivos, recuperar contraseña y verificar correo; unidades en lb/in; imágenes de ejercicios y mapa muscular.
