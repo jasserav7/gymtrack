@@ -158,6 +158,9 @@ export interface Exercise {
 
 export interface TemplateSet {
   targetKg?: number
+  /** Reps hechas / a hacer en esta serie: es lo que se precarga en la sesión. Ausente = el tope del rango. */
+  reps?: number
+  /** Rango de repeticiones de la serie (para la progresión). Si min = max, la serie no tiene rango. */
   repsMin: number
   repsMax: number
 }

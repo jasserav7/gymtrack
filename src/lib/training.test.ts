@@ -8,6 +8,12 @@ import {
   estimatedDurationSec,
   formatDuration,
   repsSummary,
+  NO_RANGE,
+  rangeOptions,
+  rangeValue,
+  setReps,
+  withRange,
+  withReps,
   setsByMuscle,
   finalizeSession,
   unfinishedSetCount,
@@ -308,5 +314,40 @@ describe('resumen de la rutina', () => {
     expect(repsSummary([{ repsMin: 7, repsMax: 8 }, { repsMin: 7, repsMax: 8 }])).toBe('7-8')
     expect(repsSummary([{ repsMin: 4, repsMax: 5 }, { repsMin: 6, repsMax: 8 }])).toBe('4-8')
     expect(repsSummary([])).toBe('—')
+  })
+})
+
+describe('reps hechas y rango de la serie', () => {
+  it('las reps de la serie son las indicadas o, si no, el tope del rango', () => {
+    expect(setReps({ repsMax: 8 })).toBe(8)
+    expect(setReps({ reps: 7, repsMax: 8 })).toBe(7)
+  })
+
+  it('la sesión se precarga con las reps de la serie (si no hubo sesión anterior)', () => {
+    expect(prefillSet(undefined, { reps: 7, repsMin: 6, repsMax: 8 }).reps).toBe(7)
+    expect(prefillSet(undefined, { repsMin: 6, repsMax: 8 }).reps).toBe(8)
+    expect(prefillSet({ kg: 20, reps: 9, done: true }, { reps: 7, repsMin: 6, repsMax: 8 }).reps).toBe(9) // lo anterior manda
+  })
+
+  it('elegir un rango no toca las reps; quitarlo fija min = max = reps', () => {
+    const set = { reps: 7, repsMin: 8, repsMax: 12 }
+    expect(withRange(set, '6-8')).toEqual({ reps: 7, repsMin: 6, repsMax: 8 })
+    expect(withRange(set, NO_RANGE)).toEqual({ reps: 7, repsMin: 7, repsMax: 7 })
+    expect(withRange({ repsMin: 8, repsMax: 12 }, NO_RANGE)).toEqual({ reps: 12, repsMin: 12, repsMax: 12 })
+    expect(withRange(set, 'basura')).toBe(set)
+  })
+
+  it('cambiar las reps: con rango se conserva; sin rango el rango sigue a las reps', () => {
+    expect(withReps({ repsMin: 6, repsMax: 8 }, 7)).toEqual({ reps: 7, repsMin: 6, repsMax: 8 })
+    expect(withReps({ repsMin: 8, repsMax: 8 }, 10)).toEqual({ reps: 10, repsMin: 10, repsMax: 10 })
+  })
+
+  it('el selector ofrece los rangos habituales y conserva uno antiguo que no está en la lista', () => {
+    const values = rangeOptions('6-8').map((o) => o.value)
+    for (const r of ['none', '4-8', '5-8', '6-8', '8-10', '10-12', '12-15']) expect(values).toContain(r)
+    expect(rangeOptions('4-5').map((o) => o.value)).toContain('4-5')
+    expect(rangeOptions('4-5').filter((o) => o.value === '4-5')).toHaveLength(1)
+    expect(rangeValue({ repsMin: 4, repsMax: 8 })).toBe('4-8')
+    expect(rangeValue({ repsMin: 8, repsMax: 8 })).toBe(NO_RANGE)
   })
 })

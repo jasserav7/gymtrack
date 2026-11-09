@@ -23,7 +23,7 @@ import { newId } from '../../data/defaults'
 import type { Exercise, Template, TemplateExercise } from '../../data/types'
 import { repos, useExercises, useTemplates } from '../../hooks/data'
 import { formatClock } from '../../lib/timer'
-import { arrayMove, newTemplateSet, restOptions, templateStats } from '../../lib/training'
+import { arrayMove, newTemplateSet, rangeOptions, rangeValue, restOptions, setReps, templateStats, withRange, withReps } from '../../lib/training'
 import { ExercisePicker } from './ExercisePicker'
 
 interface Props {
@@ -171,6 +171,8 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
 
   const patchSet = (i: number, patch: Partial<TemplateExercise['sets'][number]>) =>
     onChange({ sets: row.sets.map((s, k) => (k === i ? { ...s, ...patch } : s)) })
+  const replaceSet = (i: number, next: TemplateExercise['sets'][number]) =>
+    onChange({ sets: row.sets.map((s, k) => (k === i ? next : s)) })
 
   return (
     <li
@@ -260,11 +262,11 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs uppercase text-zinc-400">
-              <th className="w-10 text-left font-medium">Serie</th>
+              <th className="w-8 text-left font-medium">Serie</th>
               <th className="font-medium">Kg</th>
-              <th className="font-medium">Reps mín</th>
-              <th className="font-medium">Reps máx</th>
-              <th className="w-11">
+              <th className="font-medium">Reps</th>
+              <th className="w-[4.5rem] font-medium min-[360px]:w-[5.75rem]">Rango</th>
+              <th className="w-9">
                 <span className="sr-only">Quitar</span>
               </th>
             </tr>
@@ -283,26 +285,31 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
                 </td>
                 <td className="px-1 py-1">
                   <CellInput
-                    label={`Reps mínimas, serie ${i + 1}`}
-                    value={s.repsMin}
+                    label={`Reps hechas, serie ${i + 1}`}
+                    value={setReps(s)}
                     onChange={(v) => {
-                      if (v !== null && v > 0) patchSet(i, { repsMin: v, repsMax: Math.max(v, s.repsMax) })
+                      if (v !== null && v > 0) replaceSet(i, withReps(s, Math.round(v)))
                     }}
                   />
                 </td>
                 <td className="px-1 py-1">
-                  <CellInput
-                    label={`Reps máximas, serie ${i + 1}`}
-                    value={s.repsMax}
-                    onChange={(v) => {
-                      if (v !== null && v > 0) patchSet(i, { repsMax: v, repsMin: Math.min(v, s.repsMin) })
-                    }}
-                  />
+                  <select
+                    className="input pl-1.5 pr-0 text-center text-sm"
+                    aria-label={`Rango de repeticiones, serie ${i + 1}`}
+                    value={rangeValue(s)}
+                    onChange={(e) => replaceSet(i, withRange(s, e.target.value))}
+                  >
+                    {rangeOptions(rangeValue(s)).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </td>
                 <td>
                   <button
                     type="button"
-                    className="btn btn-ghost px-2"
+                    className="btn btn-ghost min-w-9 px-1"
                     aria-label={`Quitar serie ${i + 1}`}
                     disabled={row.sets.length <= 1}
                     onClick={() => onChange({ sets: row.sets.filter((_, k) => k !== i) })}

@@ -41,6 +41,57 @@ export function newTemplateSet(): TemplateSet {
   return { repsMin: 8, repsMax: 12 }
 }
 
+/** Reps de la serie en la rutina: las indicadas o, si no hay, el tope del rango. */
+export function setReps(s: Pick<TemplateSet, 'reps' | 'repsMax'>): number {
+  return s.reps ?? s.repsMax
+}
+
+/** Rangos de repeticiones que se ofrecen al editar una rutina. */
+export const REP_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [3, 5],
+  [4, 6],
+  [4, 8],
+  [5, 8],
+  [6, 8],
+  [6, 10],
+  [8, 10],
+  [8, 12],
+  [10, 12],
+  [12, 15],
+  [15, 20],
+  [20, 25],
+]
+
+export const NO_RANGE = 'none'
+
+/** Valor del selector de rango: "none" (sin rango) o "min-max". */
+export function rangeValue(s: Pick<TemplateSet, 'repsMin' | 'repsMax'>): string {
+  return s.repsMin === s.repsMax ? NO_RANGE : `${s.repsMin}-${s.repsMax}`
+}
+
+/** Opciones del selector de rango; siempre incluye el rango actual aunque no esté en la lista (p. ej. 4-5 de una rutina antigua). */
+export function rangeOptions(current: string): Array<{ value: string; label: string }> {
+  const presets = REP_RANGES.map(([min, max]) => `${min}-${max}`)
+  const values = presets.includes(current) || current === NO_RANGE ? presets : [...presets, current]
+  return [{ value: NO_RANGE, label: 'Sin rango' }, ...values.map((v) => ({ value: v, label: v }))]
+}
+
+/** Aplica un rango elegido en el selector. «Sin rango» deja el mismo número como mínimo y máximo (las reps de la serie). */
+export function withRange(s: TemplateSet, value: string): TemplateSet {
+  if (value === NO_RANGE) {
+    const reps = setReps(s)
+    return { ...s, reps, repsMin: reps, repsMax: reps }
+  }
+  const [min, max] = value.split('-').map(Number)
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min! <= 0 || max! < min!) return s
+  return { ...s, repsMin: min!, repsMax: max! }
+}
+
+/** Cambia las reps de la serie. Si no tiene rango, el rango sigue a las reps (mínimo = máximo = reps). */
+export function withReps(s: TemplateSet, reps: number): TemplateSet {
+  return s.repsMin === s.repsMax ? { ...s, reps, repsMin: reps, repsMax: reps } : { ...s, reps }
+}
+
 export function templateStats(t: Pick<Template, 'exercises'>): { exercises: number; sets: number } {
   return { exercises: t.exercises.length, sets: t.exercises.reduce((n, e) => n + e.sets.length, 0) }
 }
@@ -120,10 +171,10 @@ export function emptySession(id: ID, now: number, title = 'Entrenamiento'): Sess
 
 /**
  * Serie inicial con valores ya puestos (como Hevy): lo de la sesión anterior; si no hay, el objetivo de la rutina
- * (kg objetivo y el tope del rango de reps). Se pueden editar; solo cuentan al marcar la serie como hecha.
+ * (kg objetivo y las reps de la serie; si no hay, el tope del rango). Se pueden editar; solo cuentan al marcar la serie como hecha.
  */
 export function prefillSet(prev: SessionSet | undefined, target: TemplateSet | undefined): SessionSet {
-  return { kg: prev?.kg ?? target?.targetKg ?? null, reps: prev?.reps ?? target?.repsMax ?? null, done: false }
+  return { kg: prev?.kg ?? target?.targetKg ?? null, reps: prev?.reps ?? (target ? setReps(target) : null), done: false }
 }
 
 function sessionExerciseFromTemplate(e: TemplateExercise, previous?: ReadonlyMap<ID, SessionSet[]>): SessionExercise {
