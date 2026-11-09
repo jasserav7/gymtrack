@@ -25,7 +25,7 @@ export function RoutineEditorPage() {
     return (
       <div className="space-y-3">
         <p className="card text-zinc-300">Esa rutina no existe.</p>
-        <Link to="/entrenamiento" className="btn">
+        <Link viewTransition to="/entrenamiento" className="btn">
           Volver
         </Link>
       </div>
@@ -39,7 +39,7 @@ export function ExercisesPage() {
   return (
     <div className="space-y-4">
       <header className="flex items-center gap-1">
-        <Link to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
+        <Link viewTransition to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
           ←
         </Link>
         <h1 className="text-xl font-bold">Biblioteca de ejercicios</h1>

@@ -17,6 +17,18 @@
 
 :root {
   color-scheme: dark;
+  /* Curvas de movimiento compartidas: salen rápido y se asientan (ease-out), con un leve rebote para confirmaciones. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+  -webkit-tap-highlight-color: transparent;
+  /* Evita que el contenido "salte" cuando aparece/desaparece la barra de scroll. */
+  scrollbar-gutter: stable;
 }
 
 html,
@@ -35,6 +47,21 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 
+h1,
+h2 {
+  letter-spacing: -0.01em;
+}
+
+/* Sin el retardo de doble toque en móvil. */
+button,
+a,
+select,
+summary,
+label,
+[role='radio'] {
+  touch-action: manipulation;
+}
+
 :focus-visible {
   outline: 2px solid #34d399;
   outline-offset: 2px;
@@ -46,6 +73,10 @@ body {
   }
   .input {
     @apply min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;
+    transition: border-color 0.15s var(--ease-out), background-color 0.15s;
+  }
+  .input:focus {
+    border-color: #34d399;
   }
   .input[aria-invalid='true'] {
     @apply border-red-500;
@@ -53,8 +84,18 @@ body {
   .label {
     @apply mb-1 block text-sm font-medium text-zinc-300;
   }
+
+  /* Botones: el color cambia con suavidad y se "hunden" un poco al pulsar. */
   .btn {
     @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-800 px-4 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50;
+    transition:
+      background-color 0.15s var(--ease-out),
+      color 0.15s,
+      opacity 0.15s,
+      transform 0.12s var(--ease-out);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
   }
   .btn-primary {
     @apply bg-emerald-500 text-zinc-950 hover:bg-emerald-400;
@@ -64,5 +105,242 @@ body {
   }
   .btn-ghost {
     @apply bg-transparent hover:bg-zinc-800;
+  }
+
+  /* Selector segmentado: la pastilla se desliza entre opciones. */
+  .segment-thumb {
+    transition: transform 0.3s var(--ease-out);
+  }
+
+  /* Fila de serie: al completarla, el relleno barre de izquierda a derecha. */
+  .set-row {
+    position: relative;
+    isolation: isolate;
+  }
+  .set-row::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 0.5rem;
+    background: rgb(6 78 59 / 0.4); /* emerald-900/40 */
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.34s var(--ease-out);
+  }
+  .set-row[data-done='true']::before {
+    transform: scaleX(1);
+  }
+
+  /* Botón de check: el tic se dibuja y el botón "pulsa" al confirmar. */
+  .check-btn {
+    transition:
+      background-color 0.2s var(--ease-out),
+      color 0.2s,
+      transform 0.12s var(--ease-out);
+  }
+  .check-btn:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+  .check-btn.is-popping {
+    animation: pop 0.34s var(--ease-spring);
+  }
+  .check-path {
+    stroke-dasharray: 20;
+    stroke-dashoffset: 20;
+    transition: stroke-dashoffset 0.3s var(--ease-out) 0.06s;
+  }
+  .check-btn[aria-pressed='true'] .check-path {
+    stroke-dashoffset: 0;
+  }
+  .check-ghost {
+    transition: opacity 0.15s;
+  }
+  .check-btn[aria-pressed='true'] .check-ghost {
+    opacity: 0;
+  }
+
+  /* Slider con relleno verde hasta el pulgar. */
+  .slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 2.75rem;
+    background: transparent;
+    cursor: pointer;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, #34d399 var(--p, 0%), #27272a var(--p, 0%));
+  }
+  .slider::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: #27272a;
+  }
+  .slider::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: #34d399;
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border-radius: 9999px;
+    background: #f4f4f5;
+    border: 3px solid #34d399;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    transition:
+      transform 0.15s var(--ease-out),
+      box-shadow 0.2s;
+  }
+  .slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: #f4f4f5;
+    border: 3px solid #34d399;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+    transition:
+      transform 0.15s var(--ease-out),
+      box-shadow 0.2s;
+  }
+  .slider:active::-webkit-slider-thumb {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 8px rgb(52 211 153 / 0.18);
+  }
+  .slider:active::-moz-range-thumb {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 8px rgb(52 211 153 / 0.18);
+  }
+
+  /* Diálogos: hoja que sube desde abajo en móvil, tarjeta centrada en pantallas grandes. */
+  .sheet {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 92dvh;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: #18181b; /* zinc-900 */
+    color: #f4f4f5;
+    opacity: 0;
+    transform: translateY(2.5rem);
+    transition:
+      opacity 0.22s var(--ease-out),
+      transform 0.3s var(--ease-out),
+      overlay 0.3s allow-discrete,
+      display 0.3s allow-discrete;
+  }
+  .sheet[open]:not([data-closing]) {
+    opacity: 1;
+    transform: none;
+  }
+  .sheet::backdrop {
+    background: rgb(0 0 0 / 0.7);
+    opacity: 0;
+    transition:
+      opacity 0.25s var(--ease-out),
+      overlay 0.25s allow-discrete,
+      display 0.25s allow-discrete;
+  }
+  .sheet[open]:not([data-closing])::backdrop {
+    opacity: 1;
+  }
+  @media (min-width: 40rem) {
+    .sheet {
+      margin: auto;
+      border-radius: 1.25rem;
+      transform: translateY(0.75rem) scale(0.98);
+    }
+  }
+}
+
+/* Estado inicial al abrir (el diálogo nace invisible y se anima hasta su sitio). */
+@starting-style {
+  .sheet[open]:not([data-closing]) {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+  .sheet[open]:not([data-closing])::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Barra del temporizador: sube desde abajo al empezar el descanso. */
+.timer-in {
+  animation: slide-up 0.34s var(--ease-out);
+}
+.timer-done {
+  animation: glow 1.2s ease-out 1;
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes glow {
+  0% {
+    box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 24px rgb(52 211 153 / 0);
+  }
+}
+
+/* Transición entre pantallas (View Transitions): un fundido corto; la navegación y la barra del temporizador
+   tienen nombre propio para que no parpadeen al cambiar de ruta. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.18s;
+  animation-timing-function: var(--ease-out);
+}
+.vt-sidebar {
+  view-transition-name: sidebar;
+}
+.vt-bottom-nav {
+  view-transition-name: bottom-nav;
+}
+.vt-timer {
+  view-transition-name: rest-timer;
+}
+
+/* Quien pide menos movimiento, lo recibe: sin transiciones ni animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

@@ -21,7 +21,7 @@ export function TrainingPage() {
     // Los kg y reps de la sesión anterior se rellenan de entrada (como Hevy): solo hay que marcar el check.
     const previous = previousByExercise(await repos.sessions.list())
     await repos.sessions.save(t ? sessionFromTemplate(t, newId(), now, previous) : emptySession(newId(), now))
-    navigate('/entrenamiento/sesion')
+    navigate('/entrenamiento/sesion', { viewTransition: true })
   }
 
   const duplicate = async (t: Template) => {
@@ -33,7 +33,7 @@ export function TrainingPage() {
       <h1 className="text-3xl font-bold">Entrenamiento</h1>
 
       {active && (
-        <Link
+        <Link viewTransition
           to="/entrenamiento/sesion"
           className="card flex items-center justify-between border border-emerald-500/50 bg-emerald-950/40"
         >
@@ -57,13 +57,13 @@ export function TrainingPage() {
           Rutinas
         </h2>
         <div className="grid grid-cols-2 gap-3">
-          <Link to="/entrenamiento/rutina/nueva" className="btn min-h-14 justify-start gap-2 px-4">
+          <Link viewTransition to="/entrenamiento/rutina/nueva" className="btn min-h-14 justify-start gap-2 px-4">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M12 11v6M9 14h6" />
             </svg>
             Nueva rutina
           </Link>
-          <Link to="/entrenamiento/ejercicios" className="btn min-h-14 justify-start gap-2 px-4">
+          <Link viewTransition to="/entrenamiento/ejercicios" className="btn min-h-14 justify-start gap-2 px-4">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path d="M21 21l-4.3-4.3" />
@@ -91,7 +91,7 @@ export function TrainingPage() {
         ))}
       </section>
 
-      <Link to="/entrenamiento/historial" className="btn min-h-14 w-full justify-start gap-3 px-5">
+      <Link viewTransition to="/entrenamiento/historial" className="btn min-h-14 w-full justify-start gap-3 px-5">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8M3 3v5h5M12 7v5l3 2" />
         </svg>
@@ -138,7 +138,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
 
       {menu && (
         <div className="flex flex-wrap gap-2 rounded-lg bg-zinc-950 p-2">
-          <Link to={`/entrenamiento/rutina/${template.id}`} className="btn">
+          <Link viewTransition to={`/entrenamiento/rutina/${template.id}`} className="btn">
             Editar
           </Link>
           <button type="button" className="btn" onClick={onDuplicate}>

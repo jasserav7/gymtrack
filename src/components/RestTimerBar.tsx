@@ -40,7 +40,7 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
 
   return (
     <div
-      className={`fixed inset-x-0 z-20 border-t border-zinc-700 bg-zinc-900 shadow-2xl md:left-56 ${
+      className={`vt-timer timer-in fixed inset-x-0 z-20 border-t border-zinc-700 bg-zinc-900 shadow-2xl md:left-56 ${finished ? 'timer-done' : ''} ${
         navHidden ? 'bottom-0' : 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0'
       }`}
       style={navHidden ? { paddingBottom: 'env(safe-area-inset-bottom)' } : undefined}
@@ -49,7 +49,7 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
     >
       {/* Línea de progreso arriba, como en Hevy */}
       <div className="h-1 bg-zinc-800" aria-hidden="true">
-        <div className="h-full bg-emerald-400" style={{ width: `${fraction * 100}%` }} />
+        <div className="h-full bg-emerald-400" style={{ width: `${fraction * 100}%`, transition: 'width 300ms linear' }} />
       </div>
       <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
         {finished ? (

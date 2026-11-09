@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { repos } from '../../hooks/data'
 import type { Settings } from '../../data/types'
 import { NumberField } from '../../components/NumberField'
+import { Slider } from '../../components/Slider'
 import {
   DAY_TYPES,
   DAY_TYPE_LABELS,
@@ -106,16 +107,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
               Proteína: <span className="tabular-nums text-emerald-400">{draft.proteinPerKg.toFixed(2)} g/kg</span>{' '}
               <span className="text-zinc-400">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>
             </label>
-            <input
-              id="protein"
-              type="range"
-              className="h-11 w-full cursor-pointer accent-emerald-500"
-              min={LIMITS.proteinPerKg.min}
-              max={LIMITS.proteinPerKg.max}
-              step={0.05}
-              value={draft.proteinPerKg}
-              onChange={(e) => update({ proteinPerKg: Number(e.target.value) })}
-            />
+            <Slider id="protein" min={LIMITS.proteinPerKg.min} max={LIMITS.proteinPerKg.max} step={0.05} value={draft.proteinPerKg} onChange={(proteinPerKg) => update({ proteinPerKg })} />
             <p className="text-xs text-zinc-400">
               Recomendado ({LIMITS.proteinPerKg.recommendedMin}-{LIMITS.proteinPerKg.recommendedMax} g/kg).
               Permitido {LIMITS.proteinPerKg.min}-{LIMITS.proteinPerKg.max}.
@@ -135,16 +127,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             <label htmlFor="deficit" className="label">
               Déficit: <span className="tabular-nums text-emerald-400">{draft.deficit} kcal</span>
             </label>
-            <input
-              id="deficit"
-              type="range"
-              className="h-11 w-full cursor-pointer accent-emerald-500"
-              min={LIMITS.deficit.min}
-              max={LIMITS.deficit.max}
-              step={5}
-              value={draft.deficit}
-              onChange={(e) => update({ deficit: Number(e.target.value) })}
-            />
+            <Slider id="deficit" min={LIMITS.deficit.min} max={LIMITS.deficit.max} step={5} value={draft.deficit} onChange={(deficit) => update({ deficit })} />
           </div>
         </section>
 

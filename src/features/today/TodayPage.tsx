@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CalorieRing, MacroBar } from '../../components/Progress'
+import { SegmentedControl } from '../../components/SegmentedControl'
 import type { MealCategory, MealEntry } from '../../data/types'
 import { repos, useDayOverride, useMeals, useSettings } from '../../hooks/data'
 import { addDays, formatDateLong, parseDateKey, todayKey } from '../../lib/dates'
@@ -57,20 +58,12 @@ export function TodayPage() {
           <h2 className="font-semibold">Tipo de día</h2>
           <span className="text-xs text-zinc-400">{override ? 'Cambiado a mano' : 'Automático'}</span>
         </div>
-        <div role="radiogroup" aria-label="Tipo de día" className="grid grid-cols-3 gap-2">
-          {DAY_TYPES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={dayType === t}
-              onClick={() => void chooseDayType(t)}
-              className={`btn px-2 ${dayType === t ? 'btn-primary' : ''}`}
-            >
-              {DAY_TYPE_LABELS[t]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Tipo de día"
+          value={dayType}
+          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t] }))}
+          onChange={(t) => void chooseDayType(t)}
+        />
       </section>
 
       <section aria-label="Resumen del día" className="card flex flex-col items-center gap-4 sm:flex-row">

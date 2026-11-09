@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
+import { AnimatedNumber } from '../../components/AnimatedNumber'
 import { CellInput } from '../../components/CellInput'
 import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
 import { ExerciseThumb } from '../../components/ExerciseThumb'
@@ -9,7 +10,7 @@ import type { Exercise, Session, SessionExercise, SessionSet } from '../../data/
 import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
 import { useNow } from '../../hooks/useNow'
 import { useWakeLock } from '../../hooks/useWakeLock'
-import { unlockAudio } from '../../platform/audio'
+import { haptic, unlockAudio } from '../../platform/audio'
 import { formatClock, startTimer } from '../../lib/timer'
 import {
   addExerciseToSession,
@@ -87,19 +88,23 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
     unlockAudio() // gesto del usuario: habilita el sonido del temporizador (iOS)
     commit(updateSessionSet(session, exIdx, setIdx, { kg, reps, done: true, completedAt: Date.now() }))
     if (ex.restSec > 0) void startRest(ex.restSec)
+    // Confirmación táctil corta (respeta el ajuste de vibración).
+    void repos.settings.get().then((st) => {
+      if (st?.timerVibration ?? true) haptic()
+    })
   }
 
   /** Guarda la sesión ya revisada en la pantalla de confirmación. */
   const save = async (final: Session) => {
     await repos.sessions.save(final)
     await repos.restTimer.clear()
-    navigate('/entrenamiento')
+    navigate('/entrenamiento', { viewTransition: true })
   }
 
   const cancel = async () => {
     await repos.sessions.remove(session.id)
     await repos.restTimer.clear()
-    navigate('/entrenamiento')
+    navigate('/entrenamiento', { viewTransition: true })
   }
 
   const addExercises = (list: Exercise[]) => {
@@ -126,7 +131,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   return (
     <div className="space-y-4">
       <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/95 px-4 py-2 backdrop-blur">
-        <button type="button" className="btn btn-ghost min-w-0 gap-2 px-2 text-base" onClick={() => navigate('/entrenamiento')} aria-label="Minimizar entrenamiento (sigue en curso)">
+        <button type="button" className="btn btn-ghost min-w-0 gap-2 px-2 text-base" onClick={() => navigate('/entrenamiento', { viewTransition: true })} aria-label="Minimizar entrenamiento (sigue en curso)">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6 9l6 6 6-6" />
           </svg>
@@ -147,8 +152,11 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
 
       <section aria-label="Resumen" className="grid grid-cols-3 gap-2 px-1">
         <Stat label="Duración" value={formatClock((now - session.startedAt) / 1000)} accent />
-        <Stat label="Volumen" value={`${volume.toLocaleString('es-419')} kg`} />
-        <Stat label="Series" value={String(done)} />
+        <Stat
+          label="Volumen"
+          value={<AnimatedNumber value={volume} format={(n) => `${Math.round(n).toLocaleString('es-419')} kg`} />}
+        />
+        <Stat label="Series" value={<AnimatedNumber value={done} />} />
       </section>
 
       {session.exercises.length === 0 && (
@@ -214,7 +222,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   )
 }
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Stat({ label, value, accent }: { label: string; value: ReactNode; accent?: boolean }) {
   return (
     <div>
       <div className="text-xs text-zinc-400">{label}</div>
@@ -235,7 +243,9 @@ function ClockIcon({ size = 18 }: { size?: number }) {
 function CheckIcon() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12.5l4.5 4.5L19 7.5" />
+      {/* Tic tenue: indica dónde pulsar; se oculta cuando el tic definitivo se dibuja encima. */}
+      <path className="check-ghost" d="M5 12.5l4.5 4.5L19 7.5" />
+      <path className="check-path" pathLength="20" d="M5 12.5l4.5 4.5L19 7.5" />
     </svg>
   )
 }
@@ -258,6 +268,8 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
   const [info, setInfo] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [rirChosen, setRirChosen] = useState(false)
+  /** Serie que acaba de marcarse: solo ella hace el "pop" (no las ya hechas al cargar la pantalla). */
+  const [popIdx, setPopIdx] = useState<number | null>(null)
   const showRir = rirChosen || ex.sets.some((s) => s.rir !== undefined)
   const suggestion = suggestProgression(prev, ex.targets)
   const target = ex.targets[0]
@@ -377,7 +389,8 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
               <div
                 key={i}
                 role="row"
-                className={`grid ${cols} items-center rounded-lg px-1 py-1 ${set.done ? 'bg-emerald-900/40' : ''}`}
+                data-done={set.done}
+                className={`set-row grid ${cols} items-center rounded-lg px-1 py-1`}
               >
                 <span role="cell" className="flex h-11 items-center justify-center rounded-lg bg-zinc-800 font-semibold tabular-nums">
                   {i + 1}
@@ -411,12 +424,16 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
                 <span role="cell">
                   <button
                     type="button"
-                    className={`flex h-11 w-full cursor-pointer items-center justify-center rounded-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'} disabled:cursor-not-allowed disabled:opacity-40`}
+                    className={`check-btn ${popIdx === i ? 'is-popping' : ''} flex h-11 w-full cursor-pointer items-center justify-center rounded-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'} disabled:cursor-not-allowed disabled:opacity-40`}
                     aria-label={set.done ? `Desmarcar serie ${i + 1}` : `Marcar serie ${i + 1} como hecha`}
                     aria-pressed={set.done}
                     disabled={!canComplete}
                     title={canComplete ? undefined : 'Escribe las repeticiones para completar la serie'}
-                    onClick={() => onToggle(i)}
+                    onAnimationEnd={() => setPopIdx(null)}
+                    onClick={() => {
+                      if (!set.done) setPopIdx(i)
+                      onToggle(i)
+                    }}
                   >
                     <CheckIcon />
                   </button>

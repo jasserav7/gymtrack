@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { LineChart } from '../../components/LineChart'
+import { SegmentedControl } from '../../components/SegmentedControl'
 import type { Session } from '../../data/types'
 import { repos, useExercises, useSessions } from '../../hooks/data'
 import { formatDateLong } from '../../lib/dates'
@@ -21,7 +22,7 @@ export function HistoryPage() {
   return (
     <div className="space-y-4">
       <header className="flex items-center gap-1">
-        <Link to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
+        <Link viewTransition to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
           ←
         </Link>
         <h1 className="text-xl font-bold">Historial</h1>
@@ -81,25 +82,15 @@ function ExerciseProgress({ sessions, names }: { sessions: Session[]; names: Map
           ))}
         </select>
       </div>
-      <div role="radiogroup" aria-label="Métrica" className="grid grid-cols-2 gap-2">
-        {(
-          [
-            ['e1rm', '1RM estimado (kg)'],
-            ['volume', 'Volumen (kg)'],
-          ] as const
-        ).map(([m, label]) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={metric === m}
-            className={`btn ${metric === m ? 'btn-primary' : ''}`}
-            onClick={() => setMetric(m)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel="Métrica"
+        value={metric}
+        options={[
+          { value: 'e1rm', label: '1RM estimado (kg)' },
+          { value: 'volume', label: 'Volumen (kg)' },
+        ]}
+        onChange={setMetric}
+      />
 
       <LineChart
         ariaLabel={`Gráfica de ${metric === 'e1rm' ? '1RM estimado' : 'volumen'} por sesión`}

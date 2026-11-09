@@ -1,4 +1,6 @@
+import { useMounted } from '../hooks/useMounted'
 import { progressRatio } from '../lib/meals'
+import { AnimatedNumber } from './AnimatedNumber'
 
 interface RingProps {
   consumed: number
@@ -11,7 +13,9 @@ export function CalorieRing({ consumed, target }: RingProps) {
   const stroke = 12
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
-  const ratio = progressRatio(consumed, target)
+  const mounted = useMounted()
+  // Al abrir la pantalla el anillo se llena desde 0; después sigue los cambios con suavidad.
+  const ratio = mounted ? progressRatio(consumed, target) : 0
   const left = Math.round(target - consumed)
   const over = left < 0
   return (
@@ -33,12 +37,12 @@ export function CalorieRing({ consumed, target }: RingProps) {
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - ratio)}
-          style={{ transition: 'stroke-dashoffset 300ms ease' }}
+          style={{ transition: 'stroke-dashoffset 800ms var(--ease-out), stroke 300ms' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className={`text-3xl font-bold tabular-nums ${over ? 'text-red-400' : ''}`}>
-          {Math.abs(left)}
+          <AnimatedNumber value={Math.abs(left)} />
         </span>
         <span className="text-xs text-zinc-400">{over ? 'kcal de más' : 'kcal restantes'}</span>
       </div>
@@ -55,12 +59,13 @@ interface BarProps {
 
 export function MacroBar({ label, consumed, target, color }: BarProps) {
   const over = consumed > target
+  const mounted = useMounted()
   return (
     <div>
       <div className="flex justify-between text-sm">
         <span className="font-medium">{label}</span>
         <span className={`tabular-nums ${over ? 'text-red-400' : 'text-zinc-400'}`}>
-          {Math.round(consumed)} / {target} g
+          <AnimatedNumber value={consumed} /> / {target} g
         </span>
       </div>
       <div
@@ -74,9 +79,9 @@ export function MacroBar({ label, consumed, target, color }: BarProps) {
         <div
           className="h-full rounded-full"
           style={{
-            width: `${progressRatio(consumed, target) * 100}%`,
+            width: `${(mounted ? progressRatio(consumed, target) : 0) * 100}%`,
             background: over ? '#ef4444' : color,
-            transition: 'width 300ms ease',
+            transition: 'width 800ms var(--ease-out), background-color 300ms',
           }}
         />
       </div>

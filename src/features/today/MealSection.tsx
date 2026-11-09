@@ -30,7 +30,7 @@ export function MealSection({ category, entries, onAdd, onEdit }: Props) {
             <li key={e.id}>
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left hover:bg-zinc-800/50"
+                className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left transition-colors duration-150 hover:bg-zinc-800/50 active:bg-zinc-800"
                 onClick={() => onEdit(e)}
                 aria-label={`Editar ${e.name}`}
               >

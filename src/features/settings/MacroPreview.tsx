@@ -1,3 +1,4 @@
+import { AnimatedNumber } from '../../components/AnimatedNumber'
 import {
   DAY_TYPES,
   DAY_TYPE_LABELS,
@@ -22,12 +23,12 @@ export function MacroPreview({ profile }: { profile: NutritionProfile }) {
           <div key={d} className="rounded-lg bg-zinc-950 p-3">
             <div className="flex items-baseline justify-between">
               <span className="font-medium">{DAY_TYPE_LABELS[d]}</span>
-              <span className="text-lg font-bold tabular-nums text-emerald-400">{all[d].kcal} kcal</span>
+              <span className="text-lg font-bold tabular-nums text-emerald-400"><AnimatedNumber value={all[d].kcal} duration={300} /> kcal</span>
             </div>
             <div className="mt-1 grid grid-cols-3 gap-2 text-center text-sm tabular-nums text-zinc-300">
-              <span>P {all[d].proteinG} g</span>
-              <span>C {all[d].carbsG} g</span>
-              <span>G {all[d].fatG} g</span>
+              <span>P <AnimatedNumber value={all[d].proteinG} duration={300} /> g</span>
+              <span>C <AnimatedNumber value={all[d].carbsG} duration={300} /> g</span>
+              <span>G <AnimatedNumber value={all[d].fatG} duration={300} /> g</span>
             </div>
             <div className="mt-1 text-xs text-zinc-400">Mantenimiento {all[d].maintenance} kcal</div>
           </div>

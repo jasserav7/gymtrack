@@ -85,14 +85,14 @@ export function RoutineEditor({ initial, isNew }: Props) {
       order,
       updatedAt: Date.now(),
     })
-    navigate('/entrenamiento')
+    navigate('/entrenamiento', { viewTransition: true })
   }
 
   return (
     <div className="space-y-4">
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <Link to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
+          <Link viewTransition to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
             ←
           </Link>
           <h1 className="text-xl font-bold">{isNew ? 'Nueva rutina' : 'Editar rutina'}</h1>

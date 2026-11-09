@@ -54,3 +54,8 @@ export function playBeep(): void {
 export function vibrate(): void {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate([250, 120, 250])
 }
+
+/** Vibración muy corta (confirmación táctil al marcar una serie). No existe en iOS. */
+export function haptic(ms = 12): void {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(ms)
+}

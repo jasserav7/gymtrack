@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, RouterProvider } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { ProgressPage } from './features/progress/ProgressPage'
 import { HistoryPage } from './features/training/HistoryPage'
@@ -10,6 +10,27 @@ import { OnboardingPage, SettingsPage } from './features/settings/SettingsPage'
 import { TodayPage } from './features/today/TodayPage'
 import { ensureSeed } from './data/seed'
 import { repos, useSettings } from './hooks/data'
+
+/**
+ * Router de datos (no <BrowserRouter>): es el único que ejecuta las transiciones entre pantallas
+ * (View Transitions) cuando un enlace o navigate() lleva `viewTransition`.
+ */
+const router = createBrowserRouter([
+  {
+    element: <AppShell />,
+    children: [
+      { index: true, element: <TodayPage /> },
+      { path: 'entrenamiento', element: <TrainingPage /> },
+      { path: 'entrenamiento/ejercicios', element: <ExercisesPage /> },
+      { path: 'entrenamiento/rutina/:id', element: <RoutineEditorPage /> },
+      { path: 'entrenamiento/sesion', element: <SessionPage /> },
+      { path: 'entrenamiento/historial', element: <HistoryPage /> },
+      { path: 'progreso', element: <ProgressPage /> },
+      { path: 'ajustes', element: <SettingsPage /> },
+      { path: '*', element: <TodayPage /> },
+    ],
+  },
+])
 
 export default function App() {
   const settings = useSettings()
@@ -25,21 +46,5 @@ export default function App() {
   // Primera vez: onboarding hasta guardar los ajustes.
   if (settings === null || !settings.onboarded) return <OnboardingPage />
 
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<TodayPage />} />
-          <Route path="entrenamiento" element={<TrainingPage />} />
-          <Route path="entrenamiento/ejercicios" element={<ExercisesPage />} />
-          <Route path="entrenamiento/rutina/:id" element={<RoutineEditorPage />} />
-          <Route path="entrenamiento/sesion" element={<SessionPage />} />
-          <Route path="entrenamiento/historial" element={<HistoryPage />} />
-          <Route path="progreso" element={<ProgressPage />} />
-          <Route path="ajustes" element={<SettingsPage />} />
-          <Route path="*" element={<TodayPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }

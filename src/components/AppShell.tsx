@@ -49,7 +49,7 @@ export function AppShell() {
   const maxWidth = inSession ? 'max-w-2xl' : pathname === '/ajustes' ? 'max-w-5xl' : 'max-w-4xl'
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
+      <aside className="vt-sidebar hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
         <div className="mb-6 text-xl font-bold text-emerald-400">GymTrack</div>
         <nav aria-label="Principal" className="flex flex-col gap-1">
           {LINKS.map((l) => (
@@ -57,8 +57,9 @@ export function AppShell() {
               key={l.to}
               to={l.to}
               end={l.to === '/'}
+              viewTransition
               className={(s) =>
-                `flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium ${linkClass(s)} ${s.isActive ? 'bg-zinc-900' : ''}`
+                `flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium transition-colors duration-200 ${linkClass(s)} ${s.isActive ? 'bg-zinc-900' : 'hover:bg-zinc-900/60'}`
               }
             >
               <Icon name={l.icon} />
@@ -77,19 +78,28 @@ export function AppShell() {
 
       <nav
         aria-label="Principal"
-        className={`fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${inSession ? 'hidden' : 'flex'}`}
+        className={`vt-bottom-nav fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${inSession ? 'hidden' : 'flex'}`}
       >
         {LINKS.map((l) => (
           <NavLink
             key={l.to}
             to={l.to}
             end={l.to === '/'}
+            viewTransition
             className={(s) =>
-              `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium ${linkClass(s)}`
+              `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors duration-200 ${linkClass(s)}`
             }
           >
-            <Icon name={l.icon} />
-            {l.label}
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-300 ${isActive ? 'bg-emerald-500/15' : ''}`}
+                >
+                  <Icon name={l.icon} />
+                </span>
+                {l.label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
