@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { newId } from '../../data/defaults'
 import type { AmountUnit, DateKey, Food, MealCategory, MealEntry } from '../../data/types'
 import { Modal } from '../../components/Modal'
 import { NumberField } from '../../components/NumberField'
 import { useFoods, repos } from '../../hooks/data'
+import type { FoodSuggestion } from '../../lib/foodSearch'
 import { MEAL_LABELS, scaleMacros, type MacroValues } from '../../lib/meals'
+import { FoodPicker } from './FoodPicker'
 
 interface Props {
   date: DateKey
@@ -38,20 +40,11 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
   const [foodId, setFoodId] = useState<string | undefined>(entry?.foodId)
   const [saveAsFood, setSaveAsFood] = useState(false)
   const [favorite, setFavorite] = useState(false)
-  const [query, setQuery] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return (foods ?? [])
-      .filter((f) => q === '' || f.name.toLowerCase().includes(q))
-      .sort(
-        (a, b) =>
-          Number(b.favorite) - Number(a.favorite) ||
-          (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) ||
-          a.name.localeCompare(b.name),
-      )
-  }, [foods, query])
+  /** Ya se eligió una sugerencia: se ocultan las opciones hasta que se vuelva a editar el nombre. */
+  const [picked, setPicked] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [portion, setPortion] = useState<{ grams: number; label: string } | null>(null)
 
   const pickFood = (f: Food) => {
     const m = { kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }
@@ -62,6 +55,26 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
     setBase({ amount: f.baseAmount, macros: m })
     setFoodId(f.id)
     setSaveAsFood(false)
+    setPicked(true)
+    setNote(null)
+    setPortion(null)
+  }
+
+  /** Alimento de la base genérica o de Open Food Facts: valores por 100 g, con la porción habitual como cantidad inicial. */
+  const pickSuggestion = (sg: FoodSuggestion) => {
+    const grams = sg.portion?.grams ?? 100
+    setName(sg.brand ? `${sg.name} (${sg.brand})` : sg.name)
+    setUnit('g')
+    setAmount(grams)
+    setMacros(scaleMacros(sg.per100, 100, grams))
+    setBase({ amount: 100, macros: sg.per100 })
+    setFoodId(undefined)
+    setSaveAsFood(false)
+    setPicked(true)
+    setPortion(sg.portion ?? null)
+    setNote(
+      `Valores por 100 g: ${sg.per100.kcal} kcal · P ${sg.per100.protein} · C ${sg.per100.carbs} · G ${sg.per100.fat}. Fuente: ${sg.source === 'generic' ? 'base de alimentos (aproximado)' : 'Open Food Facts'}.`,
+    )
   }
 
   const changeAmount = (a: number) => {
@@ -122,63 +135,9 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
     onClose()
   }
 
-  const toggleFavorite = async (f: Food) => {
-    await repos.foods.save({ ...f, favorite: !f.favorite })
-  }
-
   return (
     <Modal title={`${editing ? 'Editar' : 'Añadir'} · ${MEAL_LABELS[category]}`} onClose={onClose}>
       <div className="space-y-4">
-        {!editing && (
-          <section aria-label="Tus alimentos" className="space-y-2">
-            <label htmlFor="food-search" className="label">
-              Tus alimentos
-            </label>
-            <input
-              id="food-search"
-              type="search"
-              className="input"
-              placeholder="Buscar en favoritos y recientes…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {list.length === 0 ? (
-              <p className="text-sm text-zinc-400">
-                {(foods ?? []).length === 0
-                  ? 'Aún no tienes alimentos guardados. Crea uno abajo y marca "Guardar como alimento".'
-                  : 'Sin resultados.'}
-              </p>
-            ) : (
-              <ul className="max-h-44 space-y-1 overflow-y-auto">
-                {list.map((f) => (
-                  <li key={f.id} className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      className="btn btn-ghost flex-1 justify-between text-left"
-                      onClick={() => pickFood(f)}
-                    >
-                      <span className="truncate">{f.name}</span>
-                      <span className="shrink-0 text-xs font-normal text-zinc-400">
-                        {f.baseAmount}
-                        {f.unit === 'g' ? ' g' : ' porc.'} · {f.kcal} kcal
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      aria-label={f.favorite ? `Quitar ${f.name} de favoritos` : `Marcar ${f.name} como favorito`}
-                      aria-pressed={f.favorite}
-                      onClick={() => void toggleFavorite(f)}
-                    >
-                      {f.favorite ? '★' : '☆'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -188,7 +147,7 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
         >
           <div>
             <label htmlFor="e-name" className="label">
-              Alimento
+              {editing ? 'Alimento' : 'Buscar o escribir alimento'}
             </label>
             <input
               id="e-name"
@@ -197,10 +156,17 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
               onChange={(e) => {
                 setName(e.target.value)
                 setFoodId(undefined)
+                setPicked(false)
+                setNote(null)
+                setPortion(null)
               }}
-              placeholder="Ej. Arroz cocido"
-              autoFocus={editing}
+              placeholder="Escribe para buscar: arroz, pollo, banano…"
+              autoComplete="off"
+              autoFocus
             />
+            {!editing && !picked && (
+              <FoodPicker query={name} foods={foods} onPickSaved={pickFood} onPickSuggestion={pickSuggestion} />
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <NumberField id="e-amount" label="Cantidad" value={amount} min={0.1} onChange={changeAmount} />
@@ -214,12 +180,33 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
               </select>
             </div>
           </div>
+          {(portion || note) && (
+            <div className="space-y-2">
+              {portion && (
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Cantidades rápidas">
+                  <button type="button" className="btn" onClick={() => changeAmount(100)}>
+                    100 g
+                  </button>
+                  <button type="button" className="btn" onClick={() => changeAmount(portion.grams)}>
+                    {portion.label} ({portion.grams} g)
+                  </button>
+                </div>
+              )}
+              {note && <p className="text-xs text-zinc-400">{note}</p>}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <NumberField id="e-kcal" label="Calorías" suffix="kcal" value={macros.kcal} min={0} onChange={(v) => changeMacro('kcal', v)} />
             <NumberField id="e-p" label="Proteína" suffix="g" value={macros.protein} min={0} onChange={(v) => changeMacro('protein', v)} />
             <NumberField id="e-c" label="Carbohidratos" suffix="g" value={macros.carbs} min={0} onChange={(v) => changeMacro('carbs', v)} />
             <NumberField id="e-f" label="Grasa" suffix="g" value={macros.fat} min={0} onChange={(v) => changeMacro('fat', v)} />
           </div>
+
+          {name.trim() !== '' && macros.kcal === 0 && (
+            <p role="status" className="rounded-lg bg-amber-950 p-2 text-sm text-amber-200">
+              Las calorías están en 0. Elige un alimento de la lista de arriba o escribe sus valores.
+            </p>
+          )}
 
           {!editing && !foodId && (
             <div className="space-y-1">
