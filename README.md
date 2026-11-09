@@ -1,4 +1,4 @@
-# Recomp
+# GymTrack
 
 PWA instalable para recomposición corporal: **tracker de calorías/macros** + **tracker de entrenamiento** con temporizador de descanso. Interfaz en español (LatAm), mobile-first, tema oscuro. Funciona en PC, Android e iOS desde el navegador y se puede instalar en la pantalla de inicio.
 
@@ -7,8 +7,10 @@ Local-first: todos los datos viven en el dispositivo (IndexedDB). No hay backend
 ## Funciones
 
 - **Metas de nutrición** (Mifflin-St Jeor): BMR × factor por tipo de día (entreno / descanso activo / descanso) − déficit. Proteína y grasa fijas por kg, carbohidratos = lo que sobra. Todo editable en Ajustes y recalculado al instante.
-- **Hoy**: anillo de calorías y barras de macros, comidas por categoría, alimentos guardados (favoritos y recientes), cambiar el tipo de un día puntual.
+- **Hoy**: anillo de calorías y barras de macros, comidas por categoría, cambiar el tipo de un día puntual.
+- **Búsqueda de alimentos**: al escribir el nombre aparecen opciones con su valor nutricional por 100 g y porciones habituales. Tres fuentes: tus alimentos guardados (favoritos y recientes), una **base propia de ~110 alimentos genéricos** que funciona sin conexión, y **Open Food Facts** para productos envasados (online, solo cuando lo pides).
 - **Entrenamiento** (inspirado en el flujo de Hevy): biblioteca de ~135 ejercicios + ejercicios propios, rutinas editables (arrastrar para reordenar), sesión activa con kg/reps/RIR, columna "anterior", sugerencia de progresión y temporizador de descanso.
+- **Fotos de ejercicios**: miniatura en la biblioteca, las rutinas y la sesión; al tocarla se ven las fotos de la posición inicial y final. 116 de los 135 ejercicios del catálogo tienen foto (incluidos todos los de Upper y Lower); el resto, y los propios, muestran un icono.
 - **Historial** con gráfica de 1RM estimado o volumen por ejercicio.
 - **Progreso corporal**: peso (promedio móvil 7 días) y cintura, con panel de **ajuste cada 3 semanas** que solo hace sugerencias.
 - **Copia de seguridad**: exportar e importar todos los datos en JSON (Ajustes).
@@ -42,7 +44,7 @@ El service worker solo se genera en `build`; para probar la instalación y el mo
 ```
 src/
   lib/          # lógica pura y probada: nutrition, timer, training, progress, history, meals, dates, platform
-  data/         # tipos, Dexie (db.ts), repositorios, catálogo de ejercicios, seed, backup JSON
+  data/         # tipos, Dexie (db.ts), repositorios, catálogo de ejercicios, alimentos genéricos, Open Food Facts, seed, backup JSON
   hooks/        # acceso a datos en vivo (useLiveQuery), reloj, wake lock, instalación
   platform/     # audio y descargas (APIs del navegador)
   components/   # AppShell, gráficas SVG, temporizador, diálogos
@@ -71,9 +73,21 @@ La UI nunca importa Dexie directamente: pasa por las interfaces de `src/data/rep
 
 Ajustes → **Copia de seguridad**.
 
-- **Exportar** descarga `recomp-backup-AAAA-MM-DD.json` con ajustes, alimentos, comidas, rutinas, ejercicios, sesiones y mediciones. El temporizador de descanso en curso no se exporta (es transitorio).
+- **Exportar** descarga `gymtrack-backup-AAAA-MM-DD.json` con ajustes, alimentos, comidas, rutinas, ejercicios, sesiones y mediciones. El temporizador de descanso en curso no se exporta (es transitorio).
 - **Importar** valida el archivo (formato, versión y registros), muestra un resumen y **reemplaza todos los datos actuales** tras confirmar. Un archivo inválido no cambia nada.
 - El campo `schemaVersion` permite migrar copias antiguas si el modelo cambia.
+
+## Valores nutricionales
+
+- La base de alimentos genéricos (`src/data/genericFoods.ts`) usa valores **aproximados** por 100 g basados en tablas tipo USDA (ej. arroz blanco cocido: 130 kcal). Varían según marca, cocción y variedad. Un test comprueba que las calorías de cada alimento cuadren con sus macros.
+- Open Food Facts es una base colaborativa: sus datos pueden tener errores. La API limita ~10 búsquedas/minuto, por eso solo se consulta al pulsar el botón, y los resultados se guardan en memoria durante la sesión. Se envía a ese servicio el texto que buscas.
+- Los alimentos que registras guardan una copia de sus valores, así que editar o borrar un alimento no cambia tu historial.
+
+## Fotos de ejercicios
+
+- Vienen de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), publicada como **dominio público (Unlicense)**. No pude comprobar el origen original de cada foto; si algún día publicas la app comercialmente, revisa ese punto.
+- No van dentro de la app (pesan ~65 KB cada una, ~18 MB en total): se cargan desde el CDN **jsDelivr**, fijadas a un commit concreto, y el service worker las guarda al verlas (`CacheFirst`, 90 días, máx. 400). Sin conexión se ven solo las que ya habías abierto; la primera vez necesitan internet. jsDelivr ve tu IP al servir las imágenes.
+- El emparejamiento catálogo → foto está en `src/data/exerciseImages.ts` y se hizo a mano, revisando los casos dudosos. Si añades ejercicios al catálogo, añade su entrada ahí.
 
 ## Decisiones técnicas
 
@@ -84,4 +98,4 @@ Ajustes → **Copia de seguridad**.
 
 ## Fuera del MVP
 
-Búsqueda en Open Food Facts y escáner de código de barras; backend y sincronización; unidades en lb/in; imágenes de ejercicios y mapa muscular.
+Escáner de código de barras; backend y sincronización; unidades en lb/in; imágenes de ejercicios y mapa muscular.
