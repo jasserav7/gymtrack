@@ -5,6 +5,8 @@ export type ID = string
 export type DateKey = string
 
 export interface Settings {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: 'main'
   onboarded: boolean
   weightKg: number
@@ -35,6 +37,8 @@ export type AmountUnit = 'g' | 'porcion'
 
 /** Alimento reutilizable. Los valores nutricionales son para `baseAmount` en `unit`. */
 export interface Food {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: ID
   name: string
   unit: AmountUnit
@@ -50,6 +54,8 @@ export interface Food {
 
 /** Entrada de comida: guarda una copia (snapshot) de los valores para no cambiar el historial si se edita el alimento. */
 export interface MealEntry {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: ID
   date: DateKey
   category: MealCategory
@@ -65,6 +71,8 @@ export interface MealEntry {
 }
 
 export interface DayOverride {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   date: DateKey
   dayType: DayType
 }
@@ -135,6 +143,8 @@ export const EQUIPMENT: readonly Equipment[] = [
 
 /** Ejercicio de la biblioteca (catálogo o personalizado). */
 export interface Exercise {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: ID
   name: string
   muscle: Muscle
@@ -186,6 +196,8 @@ export interface SessionExercise {
 }
 
 export interface Session {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: ID
   templateId?: ID
   title: string
@@ -199,6 +211,8 @@ export interface Session {
 export type BodyLogKind = 'weight' | 'waist'
 
 export interface BodyLog {
+  /** Última modificación (ms). La pone el seguimiento de cambios (`src/sync/track.ts`); sirve para sincronizar. */
+  updatedAt?: number
   id: ID
   date: DateKey
   kind: BodyLogKind

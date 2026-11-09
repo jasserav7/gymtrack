@@ -50,7 +50,9 @@ describe('exportar e importar JSON', () => {
     await b.data.importAll(parsed.backup)
 
     const again = await b.data.exportAll()
-    expect(again.data).toEqual(exported.data)
+    // Al restaurar, cada registro se marca como modificado «ahora» (para que prevalezca al sincronizar): se compara sin esa marca.
+    const withoutStamp = (d: unknown) => JSON.parse(JSON.stringify(d, (k, v: unknown) => (k === 'updatedAt' ? undefined : v)))
+    expect(withoutStamp(again.data)).toEqual(withoutStamp(exported.data))
     expect(await b.foods.get('viejo')).toBeUndefined()
     expect(await b.restTimer.get()).toBeUndefined()
     expect((await b.settings.get())?.weightKg).toBe(61.3)

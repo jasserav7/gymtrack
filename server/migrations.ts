@@ -34,6 +34,23 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX auth_attempts_bucket_idx ON auth_attempts (bucket, created_at)`,
     ],
   },
+  {
+    id: '002_sync',
+    statements: [
+      `CREATE SEQUENCE records_seq`,
+      // Un registro por (usuario, tabla, id). data = null es un borrado (se conserva para propagarlo a otros dispositivos).
+      `CREATE TABLE records (
+         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         tbl text NOT NULL,
+         id text NOT NULL,
+         data jsonb,
+         updated_at bigint NOT NULL,
+         seq bigint NOT NULL,
+         PRIMARY KEY (user_id, tbl, id)
+       )`,
+      `CREATE INDEX records_user_seq_idx ON records (user_id, seq)`,
+    ],
+  },
 ]
 
 /** Aplica las migraciones pendientes y devuelve los ids que aplicó. */

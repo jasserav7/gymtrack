@@ -1,6 +1,7 @@
 import { BACKUP_FORMAT, SCHEMA_VERSION, type Backup } from '../backup'
 import { db as defaultDb, type GymTrackDB } from '../db'
 import { DEFAULT_FACTORS } from '../../lib/nutrition'
+import { withoutTracking } from '../../sync/track'
 import type { Repositories } from './index'
 
 /** Implementación local-first con IndexedDB (Dexie). */
@@ -116,16 +117,12 @@ export function createDexieRepositories(db: GymTrackDB): Repositories {
           bodyLogs: await db.bodyLogs.toArray(),
         },
       }),
+      // Borrar todo el dispositivo (p. ej. al cambiar de cuenta) no debe enviarse al servidor como borrados.
       clearAll: async () => {
-        await db.transaction(
-          'rw',
-          [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer],
-          async () => {
-            await Promise.all(
-              [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer].map((t) => t.clear()),
-            )
-          },
-        )
+        const tables = [db.settings, db.foods, db.mealEntries, db.dayOverrides, db.exercises, db.templates, db.sessions, db.bodyLogs, db.restTimer, db.tombstones]
+        await withoutTracking(db, tables, async () => {
+          await Promise.all(tables.map((t) => t.clear()))
+        })
       },
       importAll: async (backup) => {
         const { data } = backup

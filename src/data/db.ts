@@ -10,6 +10,7 @@ import type {
   Settings,
   Template,
 } from './types'
+import { installTracking, type Tombstone } from '../sync/track'
 
 export class GymTrackDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>
@@ -21,6 +22,8 @@ export class GymTrackDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   bodyLogs!: EntityTable<BodyLog, 'id'>
   restTimer!: EntityTable<RestTimerState, 'id'>
+  /** Borrados pendientes de enviar al servidor (ver src/sync/track.ts). */
+  tombstones!: Dexie.Table<Tombstone, [string, string]>
 
   /** El nombre interno de la base sigue siendo 'recomp' (antiguo nombre de la app) para no perder los datos ya guardados. */
   constructor(name = 'recomp') {
@@ -36,6 +39,8 @@ export class GymTrackDB extends Dexie {
       bodyLogs: 'id, date, kind',
       restTimer: 'id',
     })
+    this.version(2).stores({ tombstones: '[tbl+id]' })
+    installTracking(this)
   }
 }
 

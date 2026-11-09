@@ -1,0 +1,86 @@
+// Sincronización: el dispositivo envía sus cambios y recibe los del servidor, en una sola petición.
+// Regla de conflicto: gana el cambio con `updatedAt` más reciente (por registro).
+import { PK_OF, SYNC_LIMITS, SYNC_TABLE_NAMES, type SyncChange, type SyncResponse } from '../src/sync/protocol.ts'
+import { getDb, type Db } from './db.ts'
+import { crossSite, fail, json, readJson } from './http.ts'
+import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
+
+/** Valida los cambios recibidos; devuelve el motivo del primer error o null. */
+function validateChanges(raw: unknown, now: number): { changes: SyncChange[] } | { error: string } {
+  if (!Array.isArray(raw)) return { error: 'Cambios no válidos.' }
+  if (raw.length > SYNC_LIMITS.maxChanges) return { error: `Demasiados cambios a la vez (máximo ${SYNC_LIMITS.maxChanges}).` }
+
+  // Si el mismo registro viene dos veces, se queda el más reciente (Postgres no admite filas repetidas en un mismo INSERT).
+  const byKey = new Map<string, SyncChange>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return { error: 'Cambio no válido.' }
+    const { tbl, id, data, updatedAt } = item as Record<string, unknown>
+    if (typeof tbl !== 'string' || !SYNC_TABLE_NAMES.includes(tbl)) return { error: 'Tabla no válida.' }
+    if (typeof id !== 'string' || id.length === 0 || id.length > 200) return { error: 'Identificador no válido.' }
+    if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt < 0) return { error: 'Fecha de cambio no válida.' }
+    if (data !== null) {
+      if (typeof data !== 'object' || Array.isArray(data)) return { error: 'Datos no válidos.' }
+      if (JSON.stringify(data).length > SYNC_LIMITS.maxRecordBytes) return { error: 'Un registro es demasiado grande.' }
+      // El identificador del registro debe coincidir con el de sus datos: no se puede escribir en otra fila.
+      if ((data as Record<string, unknown>)[PK_OF[tbl]!] !== id) return { error: 'Los datos no coinciden con su identificador.' }
+    }
+    const change: SyncChange = {
+      tbl,
+      id,
+      data: data as Record<string, unknown> | null,
+      // Un reloj adelantado no puede imponerse para siempre: se limita a «ahora + margen».
+      updatedAt: Math.min(Math.floor(updatedAt), now + SYNC_LIMITS.maxClockSkewMs),
+    }
+    const key = `${tbl}\u0000${id}`
+    const previous = byKey.get(key)
+    if (!previous || previous.updatedAt <= change.updatedAt) byKey.set(key, change)
+  }
+  return { changes: [...byKey.values()] }
+}
+
+async function applyChanges(db: Db, userId: string, changes: SyncChange[]): Promise<void> {
+  if (changes.length === 0) return
+  await db.query(
+    `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+     SELECT $1::uuid, c.tbl, c.id, c.data, c.updated_at, nextval('records_seq')
+     FROM jsonb_to_recordset($2::jsonb) AS c(tbl text, id text, data jsonb, updated_at bigint)
+     ON CONFLICT (user_id, tbl, id) DO UPDATE
+       SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, seq = EXCLUDED.seq
+       WHERE records.updated_at <= EXCLUDED.updated_at`,
+    [userId, JSON.stringify(changes.map((c) => ({ tbl: c.tbl, id: c.id, data: c.data, updated_at: c.updatedAt })))],
+  )
+}
+
+async function pull(db: Db, userId: string, cursor: number): Promise<SyncResponse> {
+  const rows = await db.query<{ tbl: string; id: string; data: Record<string, unknown> | null; updated_at: string; seq: string }>(
+    `SELECT tbl, id, data, updated_at::text AS updated_at, seq::text AS seq
+     FROM records WHERE user_id = $1 AND seq > $2 ORDER BY records.seq LIMIT $3`,
+    [userId, cursor, SYNC_LIMITS.pageSize + 1],
+  )
+  const hasMore = rows.length > SYNC_LIMITS.pageSize
+  const page = hasMore ? rows.slice(0, SYNC_LIMITS.pageSize) : rows
+  return {
+    changes: page.map((r) => ({ tbl: r.tbl, id: r.id, data: r.data, updatedAt: Number(r.updated_at) })),
+    cursor: page.length ? Number(page[page.length - 1]!.seq) : cursor,
+    hasMore,
+  }
+}
+
+export async function handleSync(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  const db = getDb()
+  const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
+  if (!user) return fail(401, 'No has iniciado sesión.')
+
+  const body = await readJson(request, SYNC_LIMITS.maxBodyBytes)
+  if (!body) return fail(400, 'Datos no válidos.')
+  const cursor = body.cursor
+  if (typeof cursor !== 'number' || !Number.isInteger(cursor) || cursor < 0) return fail(400, 'Cursor no válido.')
+
+  const checked = validateChanges(body.changes, Date.now())
+  if ('error' in checked) return fail(400, checked.error)
+
+  // Todas las consultas van acotadas al usuario de la sesión: nunca se ve ni se toca lo de otra cuenta.
+  await applyChanges(db, user.id, checked.changes)
+  return json(await pull(db, user.id, cursor))
+}

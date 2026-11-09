@@ -37,11 +37,11 @@ export function crossSite(request: Request): boolean {
 
 const MAX_BODY_BYTES = 4096
 
-/** Lee un JSON pequeño; null si el tipo, el tamaño o el formato no son válidos. */
-export async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+/** Lee un JSON (por defecto de hasta 4 KB); null si el tipo, el tamaño o el formato no son válidos. */
+export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown> | null> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return null
   const text = await request.text()
-  if (text.length > MAX_BODY_BYTES) return null
+  if (text.length > maxBytes) return null
   try {
     const value: unknown = JSON.parse(text)
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
