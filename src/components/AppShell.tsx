@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { RestTimerBar } from './RestTimerBar'
 
 const ICONS: Record<string, ReactNode> = {
   hoy: <path d="M12 3v2m0 14v2M3 12h2m14 0h2M12 8a4 4 0 100 8 4 4 0 000-8z" />,
@@ -61,9 +62,11 @@ export function AppShell() {
         </nav>
       </aside>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 p-4 pb-28 md:pb-8">
+      <main className="mx-auto w-full max-w-3xl flex-1 p-4 pb-44 md:pb-28">
         <Outlet />
       </main>
+
+      <RestTimerBar />
 
       <nav
         aria-label="Principal"

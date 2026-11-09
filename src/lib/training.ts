@@ -1,0 +1,218 @@
+import type {
+  Exercise,
+  ID,
+  Session,
+  SessionExercise,
+  SessionSet,
+  Template,
+  TemplateExercise,
+  TemplateSet,
+} from '../data/types'
+
+/** Incremento sugerido cuando se alcanza el tope del rango de reps. */
+export const WEIGHT_STEP_KG = 2.5
+
+export function arrayMove<T>(arr: readonly T[], from: number, to: number): T[] {
+  const next = [...arr]
+  if (from < 0 || from >= next.length || to < 0 || to >= next.length) return next
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item as T)
+  return next
+}
+
+export function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+/** Opciones del selector de descanso (en segundos), siempre incluye `current`. */
+export function restOptions(current: number): number[] {
+  const base = [0, ...Array.from({ length: 24 }, (_, i) => (i + 1) * 15)] // 0:00 … 6:00
+  return base.includes(current) ? base : [...base, current].sort((a, b) => a - b)
+}
+
+// ---------- Plantillas ----------
+
+export function newTemplateSet(): TemplateSet {
+  return { repsMin: 8, repsMax: 12 }
+}
+
+export function templateStats(t: Pick<Template, 'exercises'>): { exercises: number; sets: number } {
+  return { exercises: t.exercises.length, sets: t.exercises.reduce((n, e) => n + e.sets.length, 0) }
+}
+
+export function formatRepRange(s: TemplateSet): string {
+  return s.repsMin === s.repsMax ? String(s.repsMin) : `${s.repsMin}-${s.repsMax}`
+}
+
+export function duplicateTemplate(
+  t: Template,
+  newId: () => ID,
+  now: number,
+  order: number,
+): Template {
+  return {
+    ...t,
+    id: newId(),
+    title: `${t.title} (copia)`,
+    order,
+    createdAt: now,
+    updatedAt: now,
+    exercises: t.exercises.map((e) => ({
+      ...e,
+      id: newId(),
+      sets: e.sets.map((s) => ({ ...s })),
+    })),
+  }
+}
+
+// ---------- Sesión ----------
+
+export function emptySession(id: ID, now: number, title = 'Entrenamiento'): Session {
+  return { id, title, startedAt: now, exercises: [] }
+}
+
+function sessionExerciseFromTemplate(e: TemplateExercise): SessionExercise {
+  return {
+    id: e.id,
+    exerciseId: e.exerciseId,
+    note: e.note,
+    restSec: e.restSec,
+    targets: e.sets.map((s) => ({ ...s })),
+    sets: e.sets.map(() => ({ kg: null, reps: null, done: false })),
+  }
+}
+
+export function sessionFromTemplate(t: Template, id: ID, now: number): Session {
+  return {
+    id,
+    templateId: t.id,
+    title: t.title,
+    startedAt: now,
+    exercises: t.exercises.map(sessionExerciseFromTemplate),
+  }
+}
+
+export function addExerciseToSession(s: Session, ex: Exercise, rowId: ID, restSec = 90): Session {
+  const row: SessionExercise = {
+    id: rowId,
+    exerciseId: ex.id,
+    note: '',
+    restSec,
+    targets: [],
+    sets: [{ kg: null, reps: null, done: false }],
+  }
+  return { ...s, exercises: [...s.exercises, row] }
+}
+
+function mapExercise(s: Session, exIdx: number, fn: (e: SessionExercise) => SessionExercise): Session {
+  return { ...s, exercises: s.exercises.map((e, i) => (i === exIdx ? fn(e) : e)) }
+}
+
+export function updateSessionSet(
+  s: Session,
+  exIdx: number,
+  setIdx: number,
+  patch: Partial<SessionSet>,
+): Session {
+  return mapExercise(s, exIdx, (e) => ({
+    ...e,
+    sets: e.sets.map((set, i) => (i === setIdx ? { ...set, ...patch } : set)),
+  }))
+}
+
+export function addSessionSet(s: Session, exIdx: number): Session {
+  return mapExercise(s, exIdx, (e) => ({
+    ...e,
+    sets: [...e.sets, { kg: null, reps: null, done: false }],
+  }))
+}
+
+export function removeSessionSet(s: Session, exIdx: number, setIdx: number): Session {
+  return mapExercise(s, exIdx, (e) => ({ ...e, sets: e.sets.filter((_, i) => i !== setIdx) }))
+}
+
+export function removeSessionExercise(s: Session, exIdx: number): Session {
+  return { ...s, exercises: s.exercises.filter((_, i) => i !== exIdx) }
+}
+
+export function doneSets(e: Pick<SessionExercise, 'sets'>): SessionSet[] {
+  return e.sets.filter((x) => x.done && x.reps !== null)
+}
+
+export function sessionDoneCount(s: Session): number {
+  return s.exercises.reduce((n, e) => n + doneSets(e).length, 0)
+}
+
+/** Series completadas de la sesión anterior de cada ejercicio (la más reciente terminada que lo incluya). */
+export function previousByExercise(sessions: readonly Session[]): Map<ID, SessionSet[]> {
+  const finished = sessions
+    .filter((s) => s.endedAt !== undefined)
+    .sort((a, b) => b.startedAt - a.startedAt)
+  const map = new Map<ID, SessionSet[]>()
+  for (const s of finished) {
+    for (const e of s.exercises) {
+      if (map.has(e.exerciseId)) continue
+      const sets = doneSets(e)
+      if (sets.length > 0) map.set(e.exerciseId, sets)
+    }
+  }
+  return map
+}
+
+/** Serie de la sesión anterior que corresponde a la serie `index` (si hay menos, la última). */
+export function previousSetAt(prev: readonly SessionSet[] | undefined, index: number): SessionSet | undefined {
+  if (!prev || prev.length === 0) return undefined
+  return prev[Math.min(index, prev.length - 1)]
+}
+
+export function formatSet(s: Pick<SessionSet, 'kg' | 'reps'>): string {
+  return `${s.kg ?? 0} kg × ${s.reps ?? 0}`
+}
+
+// ---------- Progresión ----------
+
+export interface Progression {
+  nextKg: number
+  message: string
+}
+
+/**
+ * Regla simple: si en la sesión anterior se llegó al tope del rango de reps en todas las
+ * series objetivo, sugerir subir el peso. Solo es una sugerencia.
+ */
+export function suggestProgression(
+  prev: readonly SessionSet[] | undefined,
+  targets: readonly TemplateSet[],
+): Progression | null {
+  if (!prev || prev.length === 0 || targets.length === 0) return null
+  if (prev.length < targets.length) return null
+  const hitAll = targets.every((t, i) => (prev[i]?.reps ?? 0) >= t.repsMax)
+  if (!hitAll) return null
+  const topKg = Math.max(...prev.map((s) => s.kg ?? 0))
+  const nextKg = Math.round((topKg + WEIGHT_STEP_KG) * 100) / 100
+  return {
+    nextKg,
+    message: `Llegaste al tope de reps en todas las series. Prueba ${nextKg} kg.`,
+  }
+}
+
+// ---------- Métricas ----------
+
+/** 1RM estimado (Epley). */
+export function estimate1RM(kg: number, reps: number): number {
+  if (reps <= 0 || kg <= 0) return 0
+  return reps === 1 ? kg : kg * (1 + reps / 30)
+}
+
+export function setsVolume(sets: readonly SessionSet[]): number {
+  return sets.reduce((v, s) => (s.done && s.reps !== null ? v + (s.kg ?? 0) * s.reps : v), 0)
+}
+
+export function sessionVolume(s: Session): number {
+  return s.exercises.reduce((v, e) => v + setsVolume(e.sets), 0)
+}

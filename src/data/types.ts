@@ -20,6 +20,8 @@ export interface Settings {
   /** Sonido al terminar el descanso. */
   timerSound: boolean
   timerVibration: boolean
+  /** Versión de los datos iniciales (catálogo y rutinas) ya cargados. */
+  seedVersion?: number
 }
 
 export type MealCategory = 'desayuno' | 'almuerzo' | 'cena' | 'snacks'

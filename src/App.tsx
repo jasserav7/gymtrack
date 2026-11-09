@@ -1,12 +1,23 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { ComingSoon } from './features/placeholder/ComingSoon'
+import { SessionPage } from './features/training/SessionPage'
+import { TrainingPage } from './features/training/TrainingPage'
+import { ExercisesPage, RoutineEditorPage } from './features/training/TrainingRoutes'
 import { OnboardingPage, SettingsPage } from './features/settings/SettingsPage'
 import { TodayPage } from './features/today/TodayPage'
-import { useSettings } from './hooks/data'
+import { ensureSeed } from './data/seed'
+import { repos, useSettings } from './hooks/data'
 
 export default function App() {
   const settings = useSettings()
+  const onboarded = settings?.onboarded === true
+
+  // Tras el onboarding: carga el catálogo de ejercicios y tus rutinas Upper/Lower (idempotente).
+  useEffect(() => {
+    if (onboarded) void ensureSeed(repos)
+  }, [onboarded])
 
   // Cargando ajustes desde IndexedDB.
   if (settings === undefined) return null
@@ -18,7 +29,10 @@ export default function App() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<TodayPage />} />
-          <Route path="entrenamiento" element={<ComingSoon title="Entrenamiento" phase={3} />} />
+          <Route path="entrenamiento" element={<TrainingPage />} />
+          <Route path="entrenamiento/ejercicios" element={<ExercisesPage />} />
+          <Route path="entrenamiento/rutina/:id" element={<RoutineEditorPage />} />
+          <Route path="entrenamiento/sesion" element={<SessionPage />} />
           <Route path="progreso" element={<ComingSoon title="Progreso" phase={4} />} />
           <Route path="ajustes" element={<SettingsPage />} />
           <Route path="*" element={<TodayPage />} />

@@ -1,6 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getRepositories } from '../data/repositories'
-import type { DateKey, DayOverride, Food, MealEntry, Settings } from '../data/types'
+import type {
+  DateKey,
+  DayOverride,
+  Exercise,
+  Food,
+  MealEntry,
+  RestTimerState,
+  Session,
+  Settings,
+  Template,
+} from '../data/types'
 
 const repos = getRepositories()
 
@@ -19,6 +29,32 @@ export function useDayOverride(date: DateKey): DayOverride | null | undefined {
 
 export function useFoods(): Food[] | undefined {
   return useLiveQuery(() => repos.foods.list(), [])
+}
+
+export function useExercises(): Exercise[] | undefined {
+  return useLiveQuery(() => repos.exercises.list(), [])
+}
+
+export function useTemplates(): Template[] | undefined {
+  return useLiveQuery(() => repos.templates.list(), [])
+}
+
+/** undefined = cargando; null = no existe. */
+export function useTemplate(id: string | undefined): Template | null | undefined {
+  return useLiveQuery(async () => (id ? ((await repos.templates.get(id)) ?? null) : null), [id])
+}
+
+/** Sesión sin terminar. undefined = cargando; null = no hay. */
+export function useActiveSession(): Session | null | undefined {
+  return useLiveQuery(async () => (await repos.sessions.getActive()) ?? null, [])
+}
+
+export function useSessions(): Session[] | undefined {
+  return useLiveQuery(() => repos.sessions.list(), [])
+}
+
+export function useRestTimer(): RestTimerState | null | undefined {
+  return useLiveQuery(async () => (await repos.restTimer.get()) ?? null, [])
 }
 
 export { repos }
