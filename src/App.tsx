@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { ProgressPage } from './features/progress/ProgressPage'
 import { HistoryPage } from './features/training/HistoryPage'
+import { RoutineDetailPage } from './features/training/RoutineDetail'
 import { SessionPage } from './features/training/SessionPage'
 import { TrainingPage } from './features/training/TrainingPage'
 import { ExercisesPage, RoutineEditorPage } from './features/training/TrainingRoutes'
@@ -23,6 +24,7 @@ const router = createBrowserRouter([
       { path: 'entrenamiento', element: <TrainingPage /> },
       { path: 'entrenamiento/ejercicios', element: <ExercisesPage /> },
       { path: 'entrenamiento/rutina/:id', element: <RoutineEditorPage /> },
+      { path: 'entrenamiento/rutina/:id/detalle', element: <RoutineDetailPage /> },
       { path: 'entrenamiento/sesion', element: <SessionPage /> },
       { path: 'entrenamiento/historial', element: <HistoryPage /> },
       { path: 'progreso', element: <ProgressPage /> },

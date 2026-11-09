@@ -5,6 +5,10 @@ import {
   addSessionSet,
   arrayMove,
   duplicateTemplate,
+  estimatedDurationSec,
+  formatDuration,
+  repsSummary,
+  setsByMuscle,
   finalizeSession,
   unfinishedSetCount,
   formatRestLabel,
@@ -251,5 +255,58 @@ describe('terminar y guardar la sesión', () => {
     finalizeSession(s, { title: 'X', notes: 'n', now: 9_000_000 })
     expect(s.endedAt).toBeUndefined()
     expect(s.exercises).toHaveLength(2)
+  })
+})
+
+describe('resumen de la rutina', () => {
+  const ex = (id: string, restSec: number, reps: Array<[number, number]>) => ({
+    id: `r-${id}`,
+    exerciseId: id,
+    note: '',
+    restSec,
+    sets: reps.map(([repsMin, repsMax]) => ({ repsMin, repsMax })),
+  })
+
+  it('la duración estimada de «Upper» coincide con la de Hevy (43 min)', () => {
+    const upper = {
+      exercises: [
+        ex('a', 90, [[8, 8], [8, 8]]),
+        ex('b', 180, [[4, 5], [4, 5]]),
+        ex('c', 150, [[6, 6]]),
+        ex('d', 120, [[4, 4]]),
+        ex('e', 150, [[5, 6], [5, 6]]),
+        ex('f', 180, [[5, 5], [5, 5]]),
+        ex('g', 120, [[5, 7], [5, 7]]),
+        ex('h', 90, [[3, 6], [3, 6]]),
+        ex('i', 90, [[7, 7]]),
+      ],
+    }
+    expect(formatDuration(estimatedDurationSec(upper))).toBe('43 min')
+  })
+
+  it('formatea horas', () => {
+    expect(formatDuration(3900)).toBe('1 h 5 min')
+    expect(formatDuration(120)).toBe('2 min')
+  })
+
+  it('cuenta las series por músculo, de más a menos, y usa «Otro» si el ejercicio ya no existe', () => {
+    const t = { exercises: [ex('x', 60, [[5, 5], [5, 5]]), ex('y', 60, [[5, 5]]), ex('z', 60, [[5, 5], [5, 5], [5, 5]]), ex('fantasma', 60, [[5, 5]])] }
+    const byId = new Map([
+      ['x', { muscle: 'Pecho' as const }],
+      ['y', { muscle: 'Pecho' as const }],
+      ['z', { muscle: 'Hombros' as const }],
+    ])
+    expect(setsByMuscle(t, byId)).toEqual([
+      { muscle: 'Hombros', sets: 3 },
+      { muscle: 'Pecho', sets: 3 },
+      { muscle: 'Otro', sets: 1 },
+    ])
+  })
+
+  it('resume las reps: iguales, rango o rango completo si varían', () => {
+    expect(repsSummary([{ repsMin: 8, repsMax: 8 }])).toBe('8')
+    expect(repsSummary([{ repsMin: 7, repsMax: 8 }, { repsMin: 7, repsMax: 8 }])).toBe('7-8')
+    expect(repsSummary([{ repsMin: 4, repsMax: 5 }, { repsMin: 6, repsMax: 8 }])).toBe('4-8')
+    expect(repsSummary([])).toBe('—')
   })
 })

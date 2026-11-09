@@ -45,6 +45,42 @@ export function templateStats(t: Pick<Template, 'exercises'>): { exercises: numb
   return { exercises: t.exercises.length, sets: t.exercises.reduce((n, e) => n + e.sets.length, 0) }
 }
 
+/** Segundos que se calcula que dura cada serie en sí (el descanso se suma aparte). */
+const SET_WORK_SEC = 40
+
+/** Duración estimada de la rutina: por cada serie, ~40 s de trabajo + el descanso del ejercicio. */
+export function estimatedDurationSec(t: Pick<Template, 'exercises'>): number {
+  return t.exercises.reduce((total, e) => total + e.sets.length * (SET_WORK_SEC + e.restSec), 0)
+}
+
+/** 2580 → "43 min"; 3900 → "1 h 5 min". */
+export function formatDuration(sec: number): string {
+  const minutes = Math.round(sec / 60)
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
+/** Series por músculo principal, de más a menos (para el resumen de la rutina). */
+export function setsByMuscle(
+  t: Pick<Template, 'exercises'>,
+  byId: ReadonlyMap<string, Pick<Exercise, 'muscle'>>,
+): Array<{ muscle: string; sets: number }> {
+  const totals = new Map<string, number>()
+  for (const e of t.exercises) {
+    const muscle = byId.get(e.exerciseId)?.muscle ?? 'Otro'
+    totals.set(muscle, (totals.get(muscle) ?? 0) + e.sets.length)
+  }
+  return [...totals].map(([muscle, sets]) => ({ muscle, sets })).sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle, 'es'))
+}
+
+/** Reps objetivo de todas las series de un ejercicio: "8", "7-8" o, si varían, el rango completo ("4-8"). */
+export function repsSummary(sets: readonly TemplateSet[]): string {
+  if (sets.length === 0) return '—'
+  const min = Math.min(...sets.map((s) => s.repsMin))
+  const max = Math.max(...sets.map((s) => s.repsMax))
+  return min === max ? String(min) : `${min}-${max}`
+}
+
 export function formatRepRange(s: TemplateSet): string {
   return s.repsMin === s.repsMax ? String(s.repsMin) : `${s.repsMin}-${s.repsMax}`
 }

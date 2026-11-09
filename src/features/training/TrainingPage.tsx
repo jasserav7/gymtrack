@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { newId } from '../../data/defaults'
 import type { Template } from '../../data/types'
 import { repos, useActiveSession, useExercises, useTemplates } from '../../hooks/data'
-import { unlockAudio } from '../../platform/audio'
-import { duplicateTemplate, emptySession, previousByExercise, sessionFromTemplate, templateStats } from '../../lib/training'
+import { duplicateTemplate, templateStats } from '../../lib/training'
+import { startSession } from './startSession'
 
 export function TrainingPage() {
   const templates = useTemplates()
@@ -16,11 +16,7 @@ export function TrainingPage() {
   const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
 
   const start = async (t?: Template) => {
-    unlockAudio() // gesto del usuario: habilita el audio del temporizador (iOS)
-    const now = Date.now()
-    // Los kg y reps de la sesión anterior se rellenan de entrada (como Hevy): solo hay que marcar el check.
-    const previous = previousByExercise(await repos.sessions.list())
-    await repos.sessions.save(t ? sessionFromTemplate(t, newId(), now, previous) : emptySession(newId(), now))
+    await startSession(t)
     navigate('/entrenamiento/sesion', { viewTransition: true })
   }
 
@@ -117,15 +113,21 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
   const preview = template.exercises.map((e) => names.get(e.exerciseId) ?? '—').join(', ')
 
   return (
-    <article className="card space-y-3" aria-label={template.title}>
+    // Toda la tarjeta abre el detalle: el título es un enlace que se estira sobre ella (`after:inset-0`) y
+    // los botones (⋮, Empezar) van por encima (`relative z-10`) para seguir funcionando por separado.
+    <article className="card relative cursor-pointer space-y-3 transition-colors hover:bg-zinc-800/80" aria-label={template.title}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-lg font-bold uppercase tracking-wide">{template.title}</h3>
+          <h3 className="text-lg font-bold uppercase tracking-wide">
+            <Link viewTransition to={`/entrenamiento/rutina/${template.id}/detalle`} className="after:absolute after:inset-0 after:rounded-2xl">
+              {template.title}
+            </Link>
+          </h3>
           <p className="text-xs text-zinc-400">
             {stats.exercises} ejercicios · {stats.sets} series
           </p>
         </div>
-        <button type="button" className="btn btn-ghost -mr-2 -mt-1" aria-label={`Más opciones de ${template.title}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+        <button type="button" className="btn btn-ghost relative z-10 -mr-2 -mt-1" aria-label={`Más opciones de ${template.title}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="5" cy="12" r="2" />
             <circle cx="12" cy="12" r="2" />
@@ -137,7 +139,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
       {preview && <p className="line-clamp-2 text-base text-zinc-400">{preview}</p>}
 
       {menu && (
-        <div className="flex flex-wrap gap-2 rounded-lg bg-zinc-950 p-2">
+        <div className="relative z-10 flex flex-wrap gap-2 rounded-lg bg-zinc-950 p-2">
           <Link viewTransition to={`/entrenamiento/rutina/${template.id}`} className="btn">
             Editar
           </Link>
@@ -156,7 +158,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
         </div>
       )}
 
-      <button type="button" className="btn btn-primary min-h-14 w-full text-base" disabled={!canStart} onClick={onStart}>
+      <button type="button" className="btn btn-primary relative z-10 min-h-14 w-full text-base" disabled={!canStart} onClick={onStart}>
         Empezar rutina
       </button>
       {!canStart && <p className="text-xs text-zinc-400">Termina tu entrenamiento en curso para empezar otro.</p>}
