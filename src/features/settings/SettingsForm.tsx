@@ -3,6 +3,7 @@ import { repos } from '../../hooks/data'
 import type { Settings } from '../../data/types'
 import { NumberField } from '../../components/NumberField'
 import { Slider } from '../../components/Slider'
+import { NotificationPermission } from './NotificationPermission'
 import {
   DAY_TYPES,
   DAY_TYPE_LABELS,
@@ -182,13 +183,23 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             Temporizador de descanso
           </h2>
           <label className="flex min-h-11 items-center gap-3">
-            <input type="checkbox" className="size-5 accent-emerald-500" checked={draft.timerSound} onChange={(e) => update({ timerSound: e.target.checked })} />
+            <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={draft.timerSound} onChange={(e) => update({ timerSound: e.target.checked })} />
             Sonido al terminar
           </label>
           <label className="flex min-h-11 items-center gap-3">
-            <input type="checkbox" className="size-5 accent-emerald-500" checked={draft.timerVibration} onChange={(e) => update({ timerVibration: e.target.checked })} />
-            Vibrar al terminar (no disponible en iOS)
+            <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={draft.timerVibration} onChange={(e) => update({ timerVibration: e.target.checked })} />
+            Vibrar al terminar (solo con la app abierta; no disponible en iOS)
           </label>
+          <label className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-emerald-500"
+              checked={draft.timerNotification ?? true}
+              onChange={(e) => update({ timerNotification: e.target.checked })}
+            />
+            Avisar con una notificación si la app está en segundo plano
+          </label>
+          {(draft.timerNotification ?? true) && <NotificationPermission />}
         </section>
       </div>
 

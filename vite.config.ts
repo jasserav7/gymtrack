@@ -32,6 +32,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Avisos de fin de descanso con la app en segundo plano (ver public/rest-timer-sw.js).
+        importScripts: ['rest-timer-sw.js'],
         // Fotos de ejercicios (CDN jsDelivr): se guardan al verlas para poder verlas sin conexión.
         runtimeCaching: [
           {

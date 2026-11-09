@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { repos, useRestTimer } from '../hooks/data'
 import { useNow } from '../hooks/useNow'
 import { playBeep, vibrate } from '../platform/audio'
+import { cancelRestNotification, scheduleRestNotification, showRestNotification } from '../platform/notify'
 import { adjustTimer, formatClock, isFinished, remainingFraction, remainingSec } from '../lib/timer'
 
 /** Aviso al terminar. Si ya pasó hace mucho (app en segundo plano/bloqueada), no suena a destiempo. */
@@ -21,6 +22,11 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
       const settings = await repos.settings.get()
       if (settings?.timerSound ?? true) playBeep()
       if (settings?.timerVibration ?? true) vibrate()
+      // Con la app oculta o el teléfono bloqueado, vibrar desde la página no funciona: lo hace la notificación del sistema.
+      if (document.visibilityState === 'hidden' && (settings?.timerNotification ?? true)) {
+        await showRestNotification()
+        void cancelRestNotification() // ya se avisó: el service worker no debe repetirlo
+      }
     }
     const delay = endAt - Date.now()
     if (delay < -LATE_NOTIFY_LIMIT_MS) {
@@ -29,6 +35,18 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
     }
     const id = setTimeout(() => void fire(), Math.max(0, delay))
     return () => clearTimeout(id)
+  }, [endAt])
+
+  // Respaldo en el service worker: si la página se congela en segundo plano, él espera hasta `endAt` y avisa.
+  // Cada cambio de `endAt` (empezar, ±15 s) reprograma; sin descanso (saltar, terminar) se cancela.
+  useEffect(() => {
+    if (endAt === undefined) {
+      void cancelRestNotification()
+      return
+    }
+    void repos.settings.get().then((settings) => {
+      if (settings?.timerNotification ?? true) void scheduleRestNotification(endAt)
+    })
   }, [endAt])
 
   if (!timer) return null

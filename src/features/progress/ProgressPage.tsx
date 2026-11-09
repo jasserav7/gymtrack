@@ -132,6 +132,8 @@ function LogForm({ settings, lastWeight, lastWaist }: { settings: Settings; last
           Fecha
         </label>
         <input id="log-date" type="date" className="input w-48" value={date} max={todayKey()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        {/* El campo muestra la fecha según el idioma del teléfono (a veces mes/día): aquí queda escrita sin ambigüedad. */}
+        <p className="mt-1 text-sm text-zinc-400">{formatDateLong(date)}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex items-end gap-2">

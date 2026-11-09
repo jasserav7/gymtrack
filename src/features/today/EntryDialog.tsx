@@ -211,12 +211,12 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
           {!editing && !foodId && (
             <div className="space-y-1">
               <label className="flex min-h-11 items-center gap-3">
-                <input type="checkbox" className="size-5 accent-emerald-500" checked={saveAsFood} onChange={(e) => setSaveAsFood(e.target.checked)} />
+                <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={saveAsFood} onChange={(e) => setSaveAsFood(e.target.checked)} />
                 Guardar como alimento reutilizable
               </label>
               {saveAsFood && (
                 <label className="flex min-h-11 items-center gap-3">
-                  <input type="checkbox" className="size-5 accent-emerald-500" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
+                  <input type="checkbox" className="size-5 shrink-0 accent-emerald-500" checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
                   Marcar como favorito
                 </label>
               )}

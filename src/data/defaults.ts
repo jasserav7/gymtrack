@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekMap: DEFAULT_WEEK_MAP,
   timerSound: true,
   timerVibration: true,
+  timerNotification: true,
 }
 
 export function newId(): string {

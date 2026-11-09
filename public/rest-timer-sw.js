@@ -1,0 +1,82 @@
+/* Aviso de fin de descanso con la app en segundo plano o la pantalla bloqueada.
+ *
+ * Este script lo importa el service worker generado (workbox `importScripts`, ver vite.config.ts).
+ * La página le manda el momento exacto en que termina el descanso (`endAt`, en ms) y el service worker
+ * espera hasta ese momento y muestra una notificación; es el sistema operativo quien la hace sonar y vibrar
+ * (`navigator.vibrate` no funciona con la página oculta).
+ *
+ * Es "lo mejor posible": si Android congela o mata la app por ahorro de batería (frecuente en MIUI/Xiaomi,
+ * Samsung…) la notificación puede no llegar. La fuente de verdad del descanso sigue siendo `endAt`.
+ */
+
+const REST_TAG = 'rest-timer'
+/** Un evento puede mantener vivo al service worker ~5 min como máximo; se deja margen. */
+const MAX_HOLD_MS = 4.5 * 60 * 1000
+
+/** Momento en que se espera avisar. null = nada pendiente (cancelado, ya avisado o ajustado). */
+let pendingEndAt = null
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+self.addEventListener('message', (event) => {
+  const data = event.data
+  if (!data || typeof data.type !== 'string') return
+
+  if (data.type === 'rest-timer:cancel') {
+    pendingEndAt = null
+    return
+  }
+  if (data.type !== 'rest-timer:schedule') return
+
+  const endAt = Number(data.endAt)
+  if (!Number.isFinite(endAt)) return
+  pendingEndAt = endAt // el último mensaje gana (−15 s / +15 s lo reprograman)
+
+  const remaining = endAt - Date.now()
+  // Si falta demasiado, el navegador no mantendría vivo el service worker: solo avisa la propia página.
+  if (remaining > MAX_HOLD_MS) return
+
+  event.waitUntil(
+    (async () => {
+      await wait(Math.max(0, remaining))
+      if (pendingEndAt !== endAt) return // cancelado, ajustado o ya avisado
+
+      // Con la app a la vista no se molesta: la propia página ya suena y vibra.
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (windows.some((client) => client.visibilityState === 'visible')) return
+
+      pendingEndAt = null
+      try {
+        await self.registration.showNotification(data.title || 'Descanso terminado', {
+          body: data.body || 'Ya puedes hacer tu siguiente serie.',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+          tag: REST_TAG, // una sola notificación de descanso a la vez; la nueva reemplaza a la anterior
+          renotify: false,
+          vibrate: [250, 120, 250, 120, 250],
+          lang: 'es',
+          data: { url: '/entrenamiento/sesion' },
+        })
+      } catch {
+        // Sin permiso de notificaciones (o bloqueadas): no hay nada que hacer; la app sigue sonando al volver.
+      }
+    })(),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = (event.notification.data && event.notification.data.url) || '/'
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of windows) {
+        if ('focus' in client) {
+          await client.focus()
+          return
+        }
+      }
+      await self.clients.openWindow(url)
+    })(),
+  )
+})

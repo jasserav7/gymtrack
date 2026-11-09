@@ -3,6 +3,8 @@ import type { KeyboardEvent } from 'react'
 interface Option<T extends string> {
   value: T
   label: string
+  /** Etiqueta abreviada para contenedores muy estrechos (< 19.5 rem), para no partir el texto en dos líneas. */
+  short?: string
 }
 
 interface Props<T extends string> {
@@ -33,7 +35,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="relative grid rounded-xl bg-zinc-800 p-1"
+      className="@container relative grid rounded-xl bg-zinc-800 p-1"
       style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
     >
       <span
@@ -52,11 +54,21 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(o.value)}
             onKeyDown={onKeyDown}
-            className={`relative z-10 min-h-11 cursor-pointer rounded-lg px-2 text-sm font-semibold transition-colors duration-200 ${
+            aria-label={o.short ? o.label : undefined}
+            className={`relative z-10 min-h-11 cursor-pointer rounded-lg px-0.5 text-[12.5px] font-semibold leading-tight tracking-tight whitespace-nowrap transition-colors duration-200 ${
               selected ? 'text-zinc-950' : 'text-zinc-300 hover:text-zinc-100'
             }`}
           >
-            {o.label}
+            {o.short ? (
+              <>
+                <span className="@max-[19.5rem]:hidden">{o.label}</span>
+                <span aria-hidden="true" className="hidden @max-[19.5rem]:inline">
+                  {o.short}
+                </span>
+              </>
+            ) : (
+              o.label
+            )}
           </button>
         )
       })}

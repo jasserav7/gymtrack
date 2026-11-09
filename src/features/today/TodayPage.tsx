@@ -61,7 +61,7 @@ export function TodayPage() {
         <SegmentedControl
           ariaLabel="Tipo de día"
           value={dayType}
-          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t] }))}
+          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: t === 'descanso_activo' ? 'Desc. activo' : undefined }))}
           onChange={(t) => void chooseDayType(t)}
         />
       </section>

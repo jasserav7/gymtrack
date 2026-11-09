@@ -20,6 +20,8 @@ export interface Settings {
   /** Sonido al terminar el descanso. */
   timerSound: boolean
   timerVibration: boolean
+  /** Notificación al terminar el descanso con la app en segundo plano (si el usuario dio permiso). Ausente = activada. */
+  timerNotification?: boolean
   /** Versión de los datos iniciales (catálogo y rutinas) ya cargados. */
   seedVersion?: number
   /** Fecha en que el usuario aplicó por última vez una sugerencia de ajuste semanal. */

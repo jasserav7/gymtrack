@@ -9,6 +9,7 @@ import { newId } from '../../data/defaults'
 import type { Exercise, Session, SessionExercise, SessionSet } from '../../data/types'
 import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
 import { useNow } from '../../hooks/useNow'
+import { useNotifyStatus } from '../../hooks/useNotifyStatus'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { haptic, unlockAudio } from '../../platform/audio'
 import { formatClock, startTimer } from '../../lib/timer'
@@ -48,6 +49,47 @@ interface Props {
 }
 
 const TIMER_PRESETS = [30, 60, 90, 120, 180, 300]
+const NOTIFY_PROMPT_KEY = 'gymtrack:notify-prompt-dismissed'
+
+function promptDismissed(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_PROMPT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Pide permiso de notificaciones en el momento en que sirve: al empezar a entrenar (con un toque del usuario). */
+function NotifyPrompt() {
+  const { status, request } = useNotifyStatus()
+  const [dismissed, setDismissed] = useState(promptDismissed)
+  if (status !== 'default' || dismissed) return null
+
+  const dismiss = () => {
+    try {
+      localStorage.setItem(NOTIFY_PROMPT_KEY, '1')
+    } catch {
+      /* sin almacenamiento: se oculta solo esta vez */
+    }
+    setDismissed(true)
+  }
+
+  return (
+    <aside className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3" aria-label="Avisos del descanso">
+      <p className="text-sm text-zinc-200">
+        <strong>¿Avisamos cuando termine el descanso?</strong> Así te llega una notificación (con sonido y vibración) aunque salgas de la app o bloquees el teléfono.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" className="btn btn-primary" onClick={() => void request()}>
+          Activar avisos
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={dismiss}>
+          Ahora no
+        </button>
+      </div>
+    </aside>
+  )
+}
 
 function ActiveSession({ initial, sessions, exercises }: Props) {
   const navigate = useNavigate()
@@ -158,6 +200,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
         />
         <Stat label="Series" value={<AnimatedNumber value={done} />} />
       </section>
+
+      <NotifyPrompt />
 
       {session.exercises.length === 0 && (
         <p className="card text-sm text-zinc-400">Añade ejercicios para empezar a registrar series.</p>

@@ -64,7 +64,9 @@ La UI nunca importa Dexie directamente: pasa por las interfaces de `src/data/rep
 | --- | --- | --- |
 | iOS | El audio solo suena tras un gesto del usuario. | Se desbloquea el `AudioContext` al iniciar la sesión y al marcar cada serie. |
 | iOS | `navigator.vibrate` no existe. | En iOS solo hay sonido y aviso visual; la vibración es opcional en Ajustes. |
-| Todas | Las notificaciones y temporizadores con la app cerrada o la pantalla bloqueada no son fiables. | **La fuente de verdad del descanso es `endAt` (timestamp)**, no un `setInterval`: al volver a la app el tiempo restante es siempre correcto. **No se promete aviso con la app cerrada.** |
+| Android | `navigator.vibrate` no funciona con la app en segundo plano o la pantalla bloqueada. | Al terminar el descanso se muestra una **notificación del sistema** (el sistema la hace sonar y vibrar). Hace falta dar permiso (aviso al empezar a entrenar y opción en Ajustes). |
+| Android (Xiaomi/MIUI, Samsung…) | El ahorro de batería puede detener la app y la notificación no llega. | Ajustes del teléfono → Apps → GymTrack → Ahorro de batería → «Sin restricciones» (y «Inicio automático» en MIUI). No cerrar la app deslizándola desde recientes. |
+| Todas | Un navegador no puede garantizar avisos con la app cerrada del todo. | La notificación la programa el service worker, que espera el final del descanso (máx. ~4,5 min por límites del navegador; en descansos más largos avisa la página). **La fuente de verdad del descanso sigue siendo `endAt`**; no se promete aviso si el sistema mata la app. |
 | Todas | Si el descanso terminó hace más de 5 s mientras la app estaba en segundo plano, no suena a destiempo. | Solo se muestra "¡Listo!" al volver. |
 | Navegadores sin Wake Lock | La pantalla puede apagarse durante la sesión. | Se usa Wake Lock solo si existe y se vuelve a pedir al regresar a la pestaña. |
 | iOS | El almacenamiento de sitios web puede borrarse si no usas la app durante semanas. | Exporta copias de seguridad con regularidad. |
