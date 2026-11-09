@@ -43,7 +43,10 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 /** Barra lateral en escritorio (≥ md), navegación inferior en móvil. */
 export function AppShell() {
   // Durante el entrenamiento activo (móvil) se oculta la navegación inferior, como Hevy.
-  const inSession = useLocation().pathname === '/entrenamiento/sesion'
+  const { pathname } = useLocation()
+  const inSession = pathname === '/entrenamiento/sesion'
+  // Ancho de página según la pantalla: la sesión es estrecha (como en el móvil), Ajustes necesita más aire.
+  const maxWidth = inSession ? 'max-w-2xl' : pathname === '/ajustes' ? 'max-w-5xl' : 'max-w-4xl'
   return (
     <div className="min-h-dvh md:flex">
       <aside className="hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
@@ -65,7 +68,7 @@ export function AppShell() {
         </nav>
       </aside>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 p-4 pb-44 md:pb-28">
+      <main className={`mx-auto w-full min-w-0 ${maxWidth} flex-1 p-4 pb-44 md:p-6 md:pb-28`}>
         <InstallBanner />
         <Outlet />
       </main>

@@ -263,12 +263,16 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
   const target = ex.targets[0]
   const sameTarget = ex.targets.length > 0 && ex.targets.every((t) => t.repsMin === target?.repsMin && t.repsMax === target?.repsMax)
 
+  // Columnas SERIE / ANTERIOR / KG / REPS (/ RIR) / check. Se adaptan al ancho de la tarjeta (container query):
+  // en contenedores muy estrechos se oculta "Anterior" (los valores ya vienen prellenados con lo anterior)
+  // en vez de aplastarlo, y así nada se sale de la tarjeta (≈320 px, o con RIR en móviles).
   const cols = showRir
-    ? 'grid-cols-[2.5rem_minmax(0,1fr)_4rem_4rem_3.5rem_2.75rem]'
-    : 'grid-cols-[2.5rem_minmax(0,1fr)_4.5rem_4.5rem_2.75rem]'
+    ? 'grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem_2.5rem] gap-1.5 @min-[26rem]:grid-cols-[2.5rem_minmax(0,1fr)_4rem_4rem_3.5rem_2.75rem] @min-[26rem]:gap-2'
+    : 'grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)_2.5rem] gap-1.5 @min-[18rem]:grid-cols-[2.5rem_minmax(0,1fr)_4rem_4rem_2.75rem] @min-[18rem]:gap-2'
+  const prevCell = showRir ? 'hidden @min-[26rem]:block' : 'hidden @min-[18rem]:block'
 
   return (
-    <section className="card" aria-label={name}>
+    <section className="card @container" aria-label={name}>
       <div className="flex items-center gap-3">
         <ExerciseThumb exercise={exercise} size={56} onClick={exercise ? () => setInfo(true) : undefined} />
         <div className="min-w-0 flex-1">
@@ -344,9 +348,11 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
       )}
 
       <div className="mt-4" role="table" aria-label={`Series de ${name}`}>
-        <div role="row" className={`grid ${cols} items-center gap-2 px-1 pb-1 text-xs font-medium uppercase text-zinc-400`}>
+        <div role="row" className={`grid ${cols} items-center px-1 pb-1 text-xs font-medium uppercase text-zinc-400`}>
           <span role="columnheader">Serie</span>
-          <span role="columnheader">Anterior</span>
+          <span role="columnheader" className={prevCell}>
+            Anterior
+          </span>
           <span role="columnheader" className="text-center">
             Kg
           </span>
@@ -371,12 +377,12 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
               <div
                 key={i}
                 role="row"
-                className={`grid ${cols} items-center gap-2 rounded-lg px-1 py-1 ${set.done ? 'bg-emerald-900/40' : ''}`}
+                className={`grid ${cols} items-center rounded-lg px-1 py-1 ${set.done ? 'bg-emerald-900/40' : ''}`}
               >
                 <span role="cell" className="flex h-11 items-center justify-center rounded-lg bg-zinc-800 font-semibold tabular-nums">
                   {i + 1}
                 </span>
-                <span role="cell" className="truncate text-sm tabular-nums text-zinc-400">
+                <span role="cell" className={`${prevCell} truncate text-xs tabular-nums text-zinc-400`}>
                   {p ? `${p.kg ?? 0}kg × ${p.reps}` : '—'}
                 </span>
                 <span role="cell">

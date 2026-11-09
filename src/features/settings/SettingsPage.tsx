@@ -21,7 +21,7 @@ export function SettingsPage() {
 
 export function OnboardingPage() {
   return (
-    <main className="mx-auto max-w-4xl p-4">
+    <main className="mx-auto max-w-5xl p-4 md:p-6">
       <h1 className="text-3xl font-bold text-emerald-400">Bienvenido a GymTrack</h1>
       <p className="mb-4 mt-1 text-zinc-400">
         Cuéntanos tus datos para calcular tus metas. Todo se puede cambiar después en Ajustes.

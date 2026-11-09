@@ -48,8 +48,9 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
   }
 
   return (
+    <div className="@container">
     <form
-      className="grid gap-4 lg:grid-cols-[1fr_20rem]"
+      className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem]"
       onSubmit={(e) => {
         e.preventDefault()
         if (canSave) void save()
@@ -60,7 +61,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-body" className="font-semibold">
             Tus datos
           </h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <NumberField id="weight" label="Peso" suffix="kg" value={draft.weightKg} min={30} max={300} onChange={(weightKg) => update({ weightKg })} />
             <NumberField id="height" label="Estatura" suffix="cm" value={draft.heightCm} min={100} max={250} onChange={(heightCm) => update({ heightCm })} />
             <NumberField id="age" label="Edad" suffix="años" value={draft.age} min={12} max={100} onChange={(age) => update({ age })} />
@@ -151,7 +152,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-factors" className="font-semibold">
             Factores de actividad
           </h2>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-3">
             {DAY_TYPES.map((d) => (
               <NumberField
                 key={d}
@@ -170,15 +171,15 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-week" className="font-semibold">
             Semana tipo
           </h2>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
             {WEEKDAYS.map((name, i) => (
-              <div key={name} className="flex items-center justify-between gap-3">
-                <label htmlFor={`wd-${i}`} className="text-sm">
+              <div key={name} className="min-w-0">
+                <label htmlFor={`wd-${i}`} className="label">
                   {name}
                 </label>
                 <select
                   id={`wd-${i}`}
-                  className="input w-44"
+                  className="input"
                   value={draft.weekMap[i]}
                   onChange={(e) => update({ weekMap: withDayType(draft.weekMap, i, e.target.value as DayType) })}
                 >
@@ -208,7 +209,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
         </section>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+      <aside className="space-y-4 @3xl:sticky @3xl:top-4 @3xl:self-start">
         <section className="card" aria-labelledby="s-preview">
           <h2 id="s-preview" className="mb-2 font-semibold">
             Tus metas
@@ -256,5 +257,6 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
         )}
       </aside>
     </form>
+    </div>
   )
 }

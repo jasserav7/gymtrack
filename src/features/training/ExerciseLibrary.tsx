@@ -80,11 +80,11 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
         {list.map((e) => {
           const isSelected = selected?.has(e.id) ?? false
           return (
-            <li key={e.id} className="flex items-center gap-1">
+            <li key={e.id} className="flex min-w-0 items-center gap-1">
               {mode === 'pick' ? (
                 <button
                   type="button"
-                  className={`flex min-h-12 flex-1 items-center gap-3 px-2 py-1 text-left ${isSelected ? 'bg-emerald-950/60' : 'hover:bg-zinc-800/50'}`}
+                  className={`flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2 py-1 text-left ${isSelected ? 'bg-emerald-950/60' : 'hover:bg-zinc-800/50'}`}
                   aria-pressed={isSelected}
                   onClick={() => onToggle?.(e)}
                 >
@@ -99,7 +99,7 @@ export function ExerciseLibrary({ mode, selected, onToggle }: LibraryProps) {
                 </button>
               ) : (
                 <>
-                  <div className="flex min-h-12 flex-1 items-center gap-3 px-2 py-1">
+                  <div className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2 py-1">
                     <ExerciseThumb exercise={e} size={44} onClick={() => setInfo(e)} />
                     <ExerciseText exercise={e} />
                   </div>
