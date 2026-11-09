@@ -1,24 +1,29 @@
-import { DEFAULT_SETTINGS } from './data/defaults'
-import { macrosForAllDays, DAY_TYPES, DAY_TYPE_LABELS } from './lib/nutrition'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { AppShell } from './components/AppShell'
+import { ComingSoon } from './features/placeholder/ComingSoon'
+import { OnboardingPage, SettingsPage } from './features/settings/SettingsPage'
+import { TodayPage } from './features/today/TodayPage'
+import { useSettings } from './hooks/data'
 
-/** Placeholder de la Fase 1: muestra las metas con los valores por defecto. La UI real llega en la Fase 2. */
 export default function App() {
-  const targets = macrosForAllDays(DEFAULT_SETTINGS)
+  const settings = useSettings()
+
+  // Cargando ajustes desde IndexedDB.
+  if (settings === undefined) return null
+  // Primera vez: onboarding hasta guardar los ajustes.
+  if (settings === null || !settings.onboarded) return <OnboardingPage />
+
   return (
-    <main className="mx-auto max-w-md p-4">
-      <h1 className="text-2xl font-bold text-emerald-400">Recomp</h1>
-      <p className="mt-1 text-sm text-zinc-400">Metas con los valores por defecto</p>
-      <ul className="mt-4 space-y-2">
-        {DAY_TYPES.map((d) => (
-          <li key={d} className="rounded-lg bg-zinc-900 p-3">
-            <div className="font-medium">{DAY_TYPE_LABELS[d]}</div>
-            <div className="text-sm text-zinc-400">
-              {targets[d].kcal} kcal · P {targets[d].proteinG} g · C {targets[d].carbsG} g · G{' '}
-              {targets[d].fatG} g
-            </div>
-          </li>
-        ))}
-      </ul>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<TodayPage />} />
+          <Route path="entrenamiento" element={<ComingSoon title="Entrenamiento" phase={3} />} />
+          <Route path="progreso" element={<ComingSoon title="Progreso" phase={4} />} />
+          <Route path="ajustes" element={<SettingsPage />} />
+          <Route path="*" element={<TodayPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }

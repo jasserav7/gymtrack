@@ -222,3 +222,11 @@ export function localDateKey(date: Date): string {
   const d = String(date.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
 }
+
+/** Devuelve una copia del mapa semanal con otro tipo de día en la posición `index` (lunes=0). */
+export function withDayType(map: WeekMap, index: number, type: DayType): WeekMap {
+  const next: DayType[] = [...map]
+  next[index] = type
+  // Se mantiene la longitud 7: solo se reemplaza un elemento.
+  return next as [DayType, DayType, DayType, DayType, DayType, DayType, DayType]
+}

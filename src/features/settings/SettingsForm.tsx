@@ -1,0 +1,260 @@
+import { useState } from 'react'
+import { repos } from '../../hooks/data'
+import type { Settings } from '../../data/types'
+import { NumberField } from '../../components/NumberField'
+import {
+  DAY_TYPES,
+  DAY_TYPE_LABELS,
+  LIMITS,
+  needsConfirmation,
+  resolveFormula,
+  validateProfile,
+  withDayType,
+  type DayType,
+  type Sex,
+} from '../../lib/nutrition'
+import { inputErrors } from './validation'
+import { MacroPreview } from './MacroPreview'
+
+const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const
+
+interface Props {
+  initial: Settings
+  mode: 'onboarding' | 'settings'
+  onSaved?: () => void
+}
+
+export function SettingsForm({ initial, mode, onSaved }: Props) {
+  const [draft, setDraft] = useState<Settings>(initial)
+  const [confirmed, setConfirmed] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const update = (patch: Partial<Settings>) => {
+    setDraft((d) => ({ ...d, ...patch }))
+    setConfirmed(false)
+    setSaved(false)
+  }
+
+  const errors = inputErrors(draft)
+  const formulaMissing = resolveFormula(draft) === null
+  const warnings = errors.length === 0 ? validateProfile(draft) : []
+  const mustConfirm = needsConfirmation(warnings) && !formulaMissing
+  const canSave = errors.length === 0 && !formulaMissing && (!mustConfirm || confirmed)
+
+  const save = async () => {
+    await repos.settings.save({ ...draft, onboarded: true })
+    setSaved(true)
+    onSaved?.()
+  }
+
+  return (
+    <form
+      className="grid gap-4 lg:grid-cols-[1fr_20rem]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canSave) void save()
+      }}
+    >
+      <div className="space-y-4">
+        <section className="card space-y-3" aria-labelledby="s-body">
+          <h2 id="s-body" className="font-semibold">
+            Tus datos
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField id="weight" label="Peso" suffix="kg" value={draft.weightKg} min={30} max={300} onChange={(weightKg) => update({ weightKg })} />
+            <NumberField id="height" label="Estatura" suffix="cm" value={draft.heightCm} min={100} max={250} onChange={(heightCm) => update({ heightCm })} />
+            <NumberField id="age" label="Edad" suffix="años" value={draft.age} min={12} max={100} onChange={(age) => update({ age })} />
+            <div>
+              <label htmlFor="sex" className="label">
+                Sexo
+              </label>
+              <select id="sex" className="input" value={draft.sex} onChange={(e) => update({ sex: e.target.value as Sex })}>
+                <option value="male">Hombre</option>
+                <option value="female">Mujer</option>
+                <option value="other">Otro / prefiero no decir</option>
+              </select>
+            </div>
+          </div>
+          {draft.sex === 'other' && (
+            <div>
+              <label htmlFor="formula" className="label">
+                Fórmula de BMR a usar
+              </label>
+              <select
+                id="formula"
+                className="input"
+                value={draft.formulaForOther ?? ''}
+                onChange={(e) =>
+                  update({ formulaForOther: e.target.value === '' ? undefined : (e.target.value as 'male' | 'female') })
+                }
+              >
+                <option value="">Elegir…</option>
+                <option value="male">Masculina (+5)</option>
+                <option value="female">Femenina (−161)</option>
+              </select>
+            </div>
+          )}
+        </section>
+
+        <section className="card space-y-4" aria-labelledby="s-macros">
+          <h2 id="s-macros" className="font-semibold">
+            Macros y déficit
+          </h2>
+          <div>
+            <label htmlFor="protein" className="label">
+              Proteína: <span className="tabular-nums text-emerald-400">{draft.proteinPerKg.toFixed(2)} g/kg</span>{' '}
+              <span className="text-zinc-500">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>
+            </label>
+            <input
+              id="protein"
+              type="range"
+              className="h-11 w-full cursor-pointer accent-emerald-500"
+              min={LIMITS.proteinPerKg.min}
+              max={LIMITS.proteinPerKg.max}
+              step={0.05}
+              value={draft.proteinPerKg}
+              onChange={(e) => update({ proteinPerKg: Number(e.target.value) })}
+            />
+            <p className="text-xs text-zinc-500">
+              Recomendado ({LIMITS.proteinPerKg.recommendedMin}-{LIMITS.proteinPerKg.recommendedMax} g/kg).
+              Permitido {LIMITS.proteinPerKg.min}-{LIMITS.proteinPerKg.max}.
+            </p>
+          </div>
+          <NumberField
+            id="fat"
+            label="Grasa"
+            suffix="g/kg"
+            value={draft.fatPerKg}
+            min={0.3}
+            max={3}
+            hint={`Mínimo efectivo ${LIMITS.fatPerKgFloor} g/kg. Los carbohidratos son lo que sobra.`}
+            onChange={(fatPerKg) => update({ fatPerKg })}
+          />
+          <div>
+            <label htmlFor="deficit" className="label">
+              Déficit: <span className="tabular-nums text-emerald-400">{draft.deficit} kcal</span>
+            </label>
+            <input
+              id="deficit"
+              type="range"
+              className="h-11 w-full cursor-pointer accent-emerald-500"
+              min={LIMITS.deficit.min}
+              max={LIMITS.deficit.max}
+              step={5}
+              value={draft.deficit}
+              onChange={(e) => update({ deficit: Number(e.target.value) })}
+            />
+          </div>
+        </section>
+
+        <section className="card space-y-3" aria-labelledby="s-factors">
+          <h2 id="s-factors" className="font-semibold">
+            Factores de actividad
+          </h2>
+          <div className="grid grid-cols-3 gap-3">
+            {DAY_TYPES.map((d) => (
+              <NumberField
+                key={d}
+                id={`factor-${d}`}
+                label={DAY_TYPE_LABELS[d]}
+                value={draft.factors[d]}
+                min={1}
+                max={2.5}
+                onChange={(v) => update({ factors: { ...draft.factors, [d]: v } })}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section className="card space-y-3" aria-labelledby="s-week">
+          <h2 id="s-week" className="font-semibold">
+            Semana tipo
+          </h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {WEEKDAYS.map((name, i) => (
+              <div key={name} className="flex items-center justify-between gap-3">
+                <label htmlFor={`wd-${i}`} className="text-sm">
+                  {name}
+                </label>
+                <select
+                  id={`wd-${i}`}
+                  className="input w-44"
+                  value={draft.weekMap[i]}
+                  onChange={(e) => update({ weekMap: withDayType(draft.weekMap, i, e.target.value as DayType) })}
+                >
+                  {DAY_TYPES.map((d) => (
+                    <option key={d} value={d}>
+                      {DAY_TYPE_LABELS[d]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card space-y-2" aria-labelledby="s-timer">
+          <h2 id="s-timer" className="font-semibold">
+            Temporizador de descanso
+          </h2>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-emerald-500" checked={draft.timerSound} onChange={(e) => update({ timerSound: e.target.checked })} />
+            Sonido al terminar
+          </label>
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="size-5 accent-emerald-500" checked={draft.timerVibration} onChange={(e) => update({ timerVibration: e.target.checked })} />
+            Vibrar al terminar (no disponible en iOS)
+          </label>
+        </section>
+      </div>
+
+      <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        <section className="card" aria-labelledby="s-preview">
+          <h2 id="s-preview" className="mb-2 font-semibold">
+            Tus metas
+          </h2>
+          <MacroPreview profile={draft} />
+        </section>
+
+        {(errors.length > 0 || warnings.length > 0) && (
+          <section className="space-y-2" aria-live="polite">
+            {errors.map((m) => (
+              <p key={m} role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">
+                {m}
+              </p>
+            ))}
+            {warnings.map((w) => (
+              <p
+                key={w.code + w.message}
+                role={w.requiresConfirmation ? 'alert' : 'status'}
+                className={`rounded-lg p-3 text-sm ${w.requiresConfirmation ? 'bg-amber-950 text-amber-200' : 'bg-zinc-800 text-zinc-300'}`}
+              >
+                {w.message}
+              </p>
+            ))}
+          </section>
+        )}
+
+        {mustConfirm && (
+          <label className="flex items-start gap-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-100">
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-amber-500" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            Entiendo las advertencias y quiero guardar de todas formas.
+          </label>
+        )}
+
+        <p className="text-xs text-zinc-500">
+          Las cifras son estimaciones y no reemplazan a un profesional de la salud.
+        </p>
+
+        <button type="submit" className="btn btn-primary w-full" disabled={!canSave}>
+          {mode === 'onboarding' ? 'Empezar' : 'Guardar cambios'}
+        </button>
+        {saved && mode === 'settings' && (
+          <p role="status" className="text-center text-sm text-emerald-400">
+            Guardado ✓
+          </p>
+        )}
+      </aside>
+    </form>
+  )
+}
