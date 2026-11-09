@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { InstallBanner } from './InstallBanner'
 import { RestTimerBar } from './RestTimerBar'
 
@@ -42,6 +42,8 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 
 /** Barra lateral en escritorio (≥ md), navegación inferior en móvil. */
 export function AppShell() {
+  // Durante el entrenamiento activo (móvil) se oculta la navegación inferior, como Hevy.
+  const inSession = useLocation().pathname === '/entrenamiento/sesion'
   return (
     <div className="min-h-dvh md:flex">
       <aside className="hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
@@ -68,11 +70,11 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <RestTimerBar />
+      <RestTimerBar navHidden={inSession} />
 
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-zinc-800 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${inSession ? 'hidden' : 'flex'}`}
       >
         {LINKS.map((l) => (
           <NavLink

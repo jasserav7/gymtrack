@@ -7,7 +7,8 @@ import { adjustTimer, formatClock, isFinished, remainingFraction, remainingSec }
 /** Aviso al terminar. Si ya pasó hace mucho (app en segundo plano/bloqueada), no suena a destiempo. */
 const LATE_NOTIFY_LIMIT_MS = 5000
 
-export function RestTimerBar() {
+/** `navHidden`: en la pantalla de sesión (móvil) se oculta la navegación inferior y la barra queda pegada al fondo. */
+export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
   const timer = useRestTimer()
   const now = useNow(timer ? 250 : null)
   const firedFor = useRef<number | null>(null)
@@ -39,52 +40,57 @@ export function RestTimerBar() {
 
   return (
     <div
-      className="fixed inset-x-2 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-zinc-700 bg-zinc-900 p-3 shadow-xl md:bottom-4 md:left-60 md:right-4 md:mx-auto md:max-w-md"
+      className={`fixed inset-x-0 z-20 border-t border-zinc-700 bg-zinc-900 shadow-2xl md:left-56 ${
+        navHidden ? 'bottom-0' : 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0'
+      }`}
+      style={navHidden ? { paddingBottom: 'env(safe-area-inset-bottom)' } : undefined}
       role="timer"
       aria-label="Descanso"
     >
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-xs text-zinc-400">{finished ? 'Descanso' : 'Descansando'}</div>
-          <div
-            className={`text-3xl font-bold tabular-nums ${finished ? 'text-emerald-400' : ''}`}
-            aria-live="off"
-          >
-            {finished ? '¡Listo!' : formatClock(secs)}
-          </div>
-        </div>
+      {/* Línea de progreso arriba, como en Hevy */}
+      <div className="h-1 bg-zinc-800" aria-hidden="true">
+        <div className="h-full bg-emerald-400" style={{ width: `${fraction * 100}%` }} />
+      </div>
+      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
         {finished ? (
-          <button type="button" className="btn btn-primary" onClick={() => void repos.restTimer.clear()}>
-            Cerrar
-          </button>
+          <>
+            <div className="flex-1 text-center text-3xl font-bold text-emerald-400">¡Listo!</div>
+            <button type="button" className="btn btn-primary min-h-12 px-6 text-base" onClick={() => void repos.restTimer.clear()}>
+              Cerrar
+            </button>
+          </>
         ) : (
-          <div className="flex gap-1">
+          <>
             <button
               type="button"
-              className="btn px-3"
+              className="btn min-h-12 px-4 text-base"
               aria-label="Restar 15 segundos"
               onClick={() => void save({ ...timer, ...adjustTimer(timer, -15, Date.now()) })}
             >
               −15
             </button>
+            <div className="flex-1 text-center text-4xl font-semibold tabular-nums" aria-live="off">
+              {formatClock(secs)}
+            </div>
             <button
               type="button"
-              className="btn px-3"
+              className="btn min-h-12 px-4 text-base"
               aria-label="Sumar 15 segundos"
               onClick={() => void save({ ...timer, ...adjustTimer(timer, 15, Date.now()) })}
             >
               +15
             </button>
-            <button type="button" className="btn px-3" onClick={() => void repos.restTimer.clear()}>
+            <button type="button" className="btn btn-primary min-h-12 px-5 text-base" onClick={() => void repos.restTimer.clear()}>
               Saltar
             </button>
-          </div>
+          </>
         )}
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-        <div className="h-full rounded-full bg-emerald-400" style={{ width: `${fraction * 100}%` }} />
-      </div>
-      {finished && <span className="sr-only" role="status">Descanso terminado</span>}
+      {finished && (
+        <span className="sr-only" role="status">
+          Descanso terminado
+        </span>
+      )}
     </div>
   )
 }
