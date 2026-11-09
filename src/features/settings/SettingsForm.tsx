@@ -8,7 +8,9 @@ import {
   DAY_TYPES,
   DAY_TYPE_LABELS,
   LIMITS,
+  DEFAULT_FACTORS,
   DEFAULT_STEPS_GOAL,
+  factorFor,
   STEPS_LIMITS,
   needsConfirmation,
   resolveFormula,
@@ -29,7 +31,7 @@ interface Props {
 }
 
 export function SettingsForm({ initial, mode, onSaved }: Props) {
-  const [draft, setDraft] = useState<Settings>(initial)
+  const [draft, setDraft] = useState<Settings>(() => ({ ...initial, factors: { ...DEFAULT_FACTORS, ...initial.factors } }))
   const [confirmed, setConfirmed] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -160,7 +162,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
                 key={d}
                 id={`factor-${d}`}
                 label={DAY_TYPE_LABELS[d]}
-                value={draft.factors[d]}
+                value={factorFor(draft.factors, d)}
                 min={1}
                 max={2.5}
                 onChange={(v) => update({ factors: { ...draft.factors, [d]: v } })}
