@@ -132,6 +132,57 @@ export function repsSummary(sets: readonly TemplateSet[]): string {
   return min === max ? String(min) : `${min}-${max}`
 }
 
+/** Un cambio que el entrenamiento de hoy propone para la rutina. */
+export interface RoutineChange {
+  exerciseId: ID
+  /** Número de serie (desde 1). */
+  set: number
+  /** Serie que no existía en la rutina (hiciste más series que las planeadas). */
+  added?: boolean
+  kg?: { from: number | null; to: number }
+  reps?: { from: number; to: number }
+}
+
+/**
+ * Compara el entrenamiento con su rutina y propone actualizarla con los kg y reps que hiciste hoy.
+ * Solo toca series marcadas como hechas (por su posición); no borra series que dejaste sin hacer. El rango no cambia:
+ * si la serie no tenía rango, sigue a las reps. Devuelve la rutina actualizada y la lista de cambios (vacía si no hay diferencias).
+ */
+export function routineUpdate(template: Template, session: Pick<Session, 'exercises'>): { template: Template; changes: RoutineChange[] } {
+  const changes: RoutineChange[] = []
+  const used = new Set<number>()
+
+  const exercises = template.exercises.map((te) => {
+    const idx = session.exercises.findIndex((se, i) => se.exerciseId === te.exerciseId && !used.has(i))
+    const se = session.exercises[idx]
+    if (!se) return te
+    used.add(idx)
+
+    const sets = [...te.sets]
+    se.sets.forEach((done, i) => {
+      if (!done.done || done.reps === null) return
+      const isNew = i >= te.sets.length
+      const base = sets[i] ?? (sets.length > 0 ? { ...sets[sets.length - 1]! } : newTemplateSet())
+      const kgChanged = done.kg !== null && done.kg !== base.targetKg
+      const repsChanged = done.reps !== setReps(base)
+      if (!isNew && !kgChanged && !repsChanged) return
+
+      const withKg = kgChanged ? { ...base, targetKg: done.kg as number } : base
+      sets[i] = withReps(withKg, done.reps)
+      changes.push({
+        exerciseId: te.exerciseId,
+        set: i + 1,
+        ...(isNew ? { added: true } : {}),
+        ...(kgChanged || isNew ? { kg: { from: base.targetKg ?? null, to: done.kg ?? 0 } } : {}),
+        ...(repsChanged || isNew ? { reps: { from: setReps(base), to: done.reps } } : {}),
+      })
+    })
+    return { ...te, sets }
+  })
+
+  return { template: { ...template, exercises }, changes }
+}
+
 export function formatRepRange(s: TemplateSet): string {
   return s.repsMin === s.repsMax ? String(s.repsMin) : `${s.repsMin}-${s.repsMax}`
 }

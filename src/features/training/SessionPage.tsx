@@ -6,7 +6,7 @@ import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
 import { ExerciseThumb } from '../../components/ExerciseThumb'
 import { Modal } from '../../components/Modal'
 import { newId } from '../../data/defaults'
-import type { Exercise, Session, SessionExercise, SessionSet } from '../../data/types'
+import type { Exercise, Session, SessionExercise, SessionSet, Template } from '../../data/types'
 import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
 import { useNow } from '../../hooks/useNow'
 import { useNotifyStatus } from '../../hooks/useNotifyStatus'
@@ -137,7 +137,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   }
 
   /** Guarda la sesión ya revisada en la pantalla de confirmación. */
-  const save = async (final: Session) => {
+  const save = async (final: Session, routine?: Template) => {
+    if (routine) await repos.templates.save(routine) // el usuario eligió actualizar la rutina con los valores de hoy
     await repos.sessions.save(final)
     await repos.restTimer.clear()
     navigate('/entrenamiento', { viewTransition: true })
@@ -164,7 +165,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
         session={session}
         endedAt={finishedAt}
         onBack={() => setFinishedAt(null)}
-        onSave={(final) => void save(final)}
+        onSave={(final, routine) => void save(final, routine)}
         onDiscard={() => void cancel()}
       />
     )

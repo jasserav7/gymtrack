@@ -71,7 +71,7 @@ export function TrainingPage() {
         <h3 className="pt-1 text-sm font-medium text-zinc-400">Mis rutinas ({templates.length})</h3>
 
         {templates.length === 0 && (
-          <p className="card text-sm text-zinc-400">Aún no tienes rutinas. Crea la primera.</p>
+          <p className="card text-sm text-zinc-400">Aún no tienes rutinas. Toca «Nueva rutina» para crear la primera, o empieza un entrenamiento vacío.</p>
         )}
 
         {templates.map((t) => (

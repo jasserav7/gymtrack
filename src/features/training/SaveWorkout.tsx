@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import type { Session } from '../../data/types'
+import type { Session, Template } from '../../data/types'
+import { useExercises, useTemplate } from '../../hooks/data'
 import { formatClock } from '../../lib/timer'
 import { fromDatetimeLocal, toDatetimeLocal } from '../../lib/dates'
-import { finalizeSession, sessionDoneCount, sessionVolume, unfinishedSetCount } from '../../lib/training'
+import { finalizeSession, routineUpdate, sessionDoneCount, sessionVolume, unfinishedSetCount } from '../../lib/training'
 
 interface Props {
   session: Session
   /** Momento en que se pulsó "Terminar" (fija la duración). */
   endedAt: number
   onBack: () => void
-  onSave: (final: Session) => void
+  /** `routine`: la rutina actualizada con los valores de hoy, si el usuario lo pidió. */
+  onSave: (final: Session, routine?: Template) => void
   onDiscard: () => void
 }
 
@@ -20,6 +22,9 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
   const [initialStart] = useState(() => toDatetimeLocal(session.startedAt))
   const [start, setStart] = useState(initialStart)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [updateRoutine, setUpdateRoutine] = useState(false)
+  const template = useTemplate(session.templateId)
+  const exercises = useExercises()
 
   const duration = Math.max(0, endedAt - session.startedAt)
   const startMs = fromDatetimeLocal(start)
@@ -31,6 +36,10 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
   const volume = Math.round(sessionVolume(preview))
   const unfinished = unfinishedSetCount(session)
   const canSave = done > 0 && dateValid
+  // Cambios que el entrenamiento de hoy propone para su rutina (kg y reps distintos a los de la rutina).
+  const proposal = template && done > 0 ? routineUpdate(template, session) : null
+  const hasChanges = proposal !== null && proposal.changes.length > 0
+  const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
 
   const save = () =>
     onSave(
@@ -41,6 +50,7 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
         // Solo si el usuario cambió el campo (el input no guarda los segundos).
         startedAt: dateValid && start !== initialStart ? startMs : undefined,
       }),
+      updateRoutine && hasChanges ? { ...proposal.template, updatedAt: Date.now() } : undefined,
     )
 
   return (
@@ -103,6 +113,38 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
         <p role="status" className="rounded-lg bg-amber-950 p-3 text-sm text-amber-200">
           Tienes {unfinished} {unfinished === 1 ? 'serie sin marcar' : 'series sin marcar'}: no se guardarán. Si las hiciste, vuelve y márcalas.
         </p>
+      )}
+
+      {hasChanges && template && (
+        <section aria-label="Actualizar la rutina" className="space-y-3 rounded-xl border border-zinc-700 bg-zinc-900 p-4">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-emerald-500" checked={updateRoutine} onChange={(e) => setUpdateRoutine(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="block font-semibold">Actualizar la rutina «{template.title}»</span>
+              <span className="block text-sm text-zinc-400">
+                Usa los kg y reps de hoy como los nuevos valores de la rutina ({proposal.changes.length}{' '}
+                {proposal.changes.length === 1 ? 'cambio' : 'cambios'}). El rango no se modifica.
+              </span>
+            </span>
+          </label>
+          <details className="text-sm text-zinc-300">
+            <summary className="cursor-pointer py-1 font-medium">Ver cambios</summary>
+            <ul className="mt-2 space-y-1.5">
+              {proposal.changes.map((c) => (
+                <li key={`${c.exerciseId}-${c.set}`}>
+                  <span className="font-medium text-zinc-100">{names.get(c.exerciseId) ?? 'Ejercicio'}</span> · serie {c.set}
+                  {c.added ? ' (nueva)' : ''}:{' '}
+                  {[
+                    c.kg ? `${c.kg.from === null ? '—' : c.kg.from} → ${c.kg.to} kg` : null,
+                    c.reps ? `${c.reps.from} → ${c.reps.to} reps` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
       )}
 
       <div className="border-b border-zinc-800 pb-4">

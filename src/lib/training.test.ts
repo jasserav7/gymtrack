@@ -8,6 +8,7 @@ import {
   estimatedDurationSec,
   formatDuration,
   repsSummary,
+  routineUpdate,
   NO_RANGE,
   rangeOptions,
   rangeValue,
@@ -349,5 +350,63 @@ describe('reps hechas y rango de la serie', () => {
     expect(rangeOptions('4-5').filter((o) => o.value === '4-5')).toHaveLength(1)
     expect(rangeValue({ repsMin: 4, repsMax: 8 })).toBe('4-8')
     expect(rangeValue({ repsMin: 8, repsMax: 8 })).toBe(NO_RANGE)
+  })
+})
+
+describe('actualizar la rutina con el entrenamiento', () => {
+  const tpl: Template = {
+    id: 't',
+    title: 'Upper',
+    order: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    exercises: [
+      { id: 'r1', exerciseId: 'press', note: '', restSec: 90, sets: [{ targetKg: 20, repsMin: 6, repsMax: 8 }, { targetKg: 20, repsMin: 6, repsMax: 8 }] },
+      { id: 'r2', exerciseId: 'curl', note: '', restSec: 60, sets: [{ repsMin: 10, repsMax: 10 }] },
+    ],
+  }
+  const done = (kg: number | null, reps: number | null, d = true) => ({ kg, reps, done: d })
+  const sess = (exs: Array<[string, ReturnType<typeof done>[]]>) => ({
+    exercises: exs.map(([exerciseId, sets], i) => ({ id: `s${i}`, exerciseId, note: '', restSec: 0, targets: [], sets })),
+  })
+
+  it('sin diferencias no propone nada', () => {
+    const r = routineUpdate(tpl, sess([['press', [done(20, 8), done(20, 8)]], ['curl', [done(null, 10)]]]))
+    expect(r.changes).toEqual([])
+    expect(r.template).toEqual(tpl)
+  })
+
+  it('actualiza kg y reps de las series hechas y conserva el rango', () => {
+    const r = routineUpdate(tpl, sess([['press', [done(22.5, 7), done(20, 8)]]]))
+    expect(r.changes).toEqual([{ exerciseId: 'press', set: 1, kg: { from: 20, to: 22.5 }, reps: { from: 8, to: 7 } }])
+    expect(r.template.exercises[0]!.sets[0]).toEqual({ targetKg: 22.5, reps: 7, repsMin: 6, repsMax: 8 })
+    expect(r.template.exercises[0]!.sets[1]).toEqual(tpl.exercises[0]!.sets[1]) // sin cambios
+  })
+
+  it('una serie sin rango sigue a las reps', () => {
+    const r = routineUpdate(tpl, sess([['curl', [done(12, 12)]]]))
+    expect(r.template.exercises[1]!.sets[0]).toEqual({ targetKg: 12, reps: 12, repsMin: 12, repsMax: 12 })
+  })
+
+  it('las series sin hacer no cambian la rutina ni se borran; cuenta la posición real de la serie', () => {
+    const r = routineUpdate(tpl, sess([['press', [done(20, 8, false), done(25, 5)]]]))
+    expect(r.template.exercises[0]!.sets).toHaveLength(2)
+    expect(r.template.exercises[0]!.sets[0]).toEqual(tpl.exercises[0]!.sets[0])
+    expect(r.template.exercises[0]!.sets[1]).toMatchObject({ targetKg: 25, reps: 5 })
+    expect(r.changes.map((c) => c.set)).toEqual([2])
+  })
+
+  it('si hiciste más series que las planeadas, las añade copiando la última', () => {
+    const r = routineUpdate(tpl, sess([['press', [done(20, 8), done(20, 8), done(20, 6)]]]))
+    expect(r.template.exercises[0]!.sets).toHaveLength(3)
+    expect(r.template.exercises[0]!.sets[2]).toMatchObject({ targetKg: 20, reps: 6, repsMin: 6, repsMax: 8 })
+    expect(r.changes).toEqual([{ exerciseId: 'press', set: 3, added: true, kg: { from: 20, to: 20 }, reps: { from: 8, to: 6 } }])
+  })
+
+  it('ignora ejercicios que no están en la rutina y no modifica la rutina original', () => {
+    const before = JSON.stringify(tpl)
+    const r = routineUpdate(tpl, sess([['sentadilla', [done(60, 5)]]]))
+    expect(r.changes).toEqual([])
+    expect(JSON.stringify(tpl)).toBe(before)
   })
 })
