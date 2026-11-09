@@ -170,3 +170,21 @@ describe('mapa semanal', () => {
     expect(localDateKey(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
   })
 })
+
+describe('Entreno + cardio', () => {
+  it('queda entre entreno y el resto, con mantenimiento = BMR × 1.65', () => {
+    const all = macrosForAllDays(base)
+    expect(Math.abs(all.entreno_cardio.maintenance - all.entreno.bmr * 1.65)).toBeLessThanOrEqual(2)
+    expect(all.entreno_cardio.kcal).toBeGreaterThan(all.entreno.kcal)
+    expect(all.entreno_cardio.proteinG).toBe(all.entreno.proteinG)
+    expect(all.entreno_cardio.carbsG).toBeGreaterThan(all.entreno.carbsG)
+  })
+
+  it('ajustes antiguos sin ese factor usan el valor por defecto', () => {
+    const { entreno_cardio: _omit, ...old } = DEFAULT_FACTORS
+    void _omit
+    expect(macrosForDay({ ...base, factors: old as typeof DEFAULT_FACTORS }, 'entreno_cardio').kcal).toBe(
+      macrosForDay(base, 'entreno_cardio').kcal,
+    )
+  })
+})

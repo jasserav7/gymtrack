@@ -59,3 +59,33 @@ export async function showRestNotification(): Promise<void> {
     data: { url: REST_NOTIFICATION.url },
   } as NotificationOptions)
 }
+
+/**
+ * Prueba desde Ajustes: el service worker muestra una notificación dentro de `delayMs`, aunque la app esté a la vista,
+ * para que el usuario bloquee la pantalla y compruebe sonido, vibración y llegada. Devuelve el motivo si falla.
+ */
+export async function scheduleTestNotification(delayMs = 8000): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const status = notifyStatus()
+  if (status === 'unsupported') return { ok: false, reason: 'Este navegador no admite notificaciones.' }
+  if (status !== 'granted') return { ok: false, reason: 'Primero permite las notificaciones.' }
+  const worker = (await registration())?.active
+  if (!worker) return { ok: false, reason: 'El servicio de segundo plano aún no está activo. Recarga la app e inténtalo otra vez.' }
+  worker.postMessage({
+    type: 'rest-timer:schedule',
+    endAt: Date.now() + delayMs,
+    force: true,
+    title: 'Notificación de prueba',
+    body: 'Si ves esto, los avisos de descanso funcionan.',
+  })
+  return { ok: true }
+}
+
+/** Escucha un error de notificación enviado por el service worker (una sola vez). Devuelve la función para dejar de escuchar. */
+export function onNotificationError(listener: (reason: string) => void): () => void {
+  if (!('serviceWorker' in navigator)) return () => {}
+  const handler = (event: MessageEvent) => {
+    if (event.data?.type === 'rest-timer:error') listener(String(event.data.reason))
+  }
+  navigator.serviceWorker.addEventListener('message', handler)
+  return () => navigator.serviceWorker.removeEventListener('message', handler)
+}

@@ -1,6 +1,7 @@
 import { AnimatedNumber } from '../../components/AnimatedNumber'
 import {
   DAY_TYPES,
+  DEFAULT_STEPS_GOAL,
   DAY_TYPE_LABELS,
   macrosForAllDays,
   resolveFormula,
@@ -8,7 +9,7 @@ import {
 } from '../../lib/nutrition'
 
 /** Resultado en vivo para los tres tipos de día. */
-export function MacroPreview({ profile }: { profile: NutritionProfile }) {
+export function MacroPreview({ profile, stepsGoal = DEFAULT_STEPS_GOAL }: { profile: NutritionProfile; stepsGoal?: number }) {
   if (resolveFormula(profile) === null) {
     return <p className="text-sm text-zinc-400">Elige la fórmula de BMR para ver tus metas.</p>
   }
@@ -22,7 +23,14 @@ export function MacroPreview({ profile }: { profile: NutritionProfile }) {
         {DAY_TYPES.map((d) => (
           <div key={d} className="rounded-lg bg-zinc-950 p-3">
             <div className="flex items-baseline justify-between">
-              <span className="font-medium">{DAY_TYPE_LABELS[d]}</span>
+              <span className="min-w-0 font-medium">
+                {DAY_TYPE_LABELS[d]}
+                {d === 'entreno_cardio' && (
+                  <span className="block text-xs font-normal text-zinc-400">
+                    + {stepsGoal.toLocaleString('es')} pasos
+                  </span>
+                )}
+              </span>
               <span className="text-lg font-bold tabular-nums text-emerald-400"><AnimatedNumber value={all[d].kcal} duration={300} /> kcal</span>
             </div>
             <div className="mt-1 grid grid-cols-3 gap-2 text-center text-sm tabular-nums text-zinc-300">

@@ -1,5 +1,5 @@
 import type { Settings } from '../../data/types'
-import { DAY_TYPES, DAY_TYPE_LABELS } from '../../lib/nutrition'
+import { DAY_TYPES, DAY_TYPE_LABELS, STEPS_LIMITS, factorFor } from '../../lib/nutrition'
 
 /** Rangos de entrada aceptados (errores bloquean el guardado). */
 export function inputErrors(s: Settings): string[] {
@@ -9,9 +9,13 @@ export function inputErrors(s: Settings): string[] {
   if (!(s.age >= 12 && s.age <= 100)) errors.push('La edad debe estar entre 12 y 100 años.')
   if (!(s.fatPerKg >= 0.3 && s.fatPerKg <= 3)) errors.push('La grasa debe estar entre 0.3 y 3 g/kg.')
   for (const d of DAY_TYPES) {
-    if (!(s.factors[d] >= 1 && s.factors[d] <= 2.5)) {
+    const f = factorFor(s.factors, d)
+    if (!(f >= 1 && f <= 2.5)) {
       errors.push(`El factor de ${DAY_TYPE_LABELS[d].toLowerCase()} debe estar entre 1.0 y 2.5.`)
     }
+  }
+  if (s.stepsGoal !== undefined && !(s.stepsGoal >= STEPS_LIMITS.min && s.stepsGoal <= STEPS_LIMITS.max)) {
+    errors.push(`Los pasos deben estar entre ${STEPS_LIMITS.min} y ${STEPS_LIMITS.max}.`)
   }
   return errors
 }

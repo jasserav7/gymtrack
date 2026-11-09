@@ -5,12 +5,19 @@ import type { MealCategory, MealEntry } from '../../data/types'
 import { repos, useDayOverride, useMeals, useSettings } from '../../hooks/data'
 import { addDays, formatDateLong, parseDateKey, todayKey } from '../../lib/dates'
 import { MEAL_CATEGORIES, sumMacros } from '../../lib/meals'
-import { DAY_TYPES, DAY_TYPE_LABELS, dayTypeForDate, macrosForDay, type DayType } from '../../lib/nutrition'
+import { DEFAULT_STEPS_GOAL, DAY_TYPES, DAY_TYPE_LABELS, dayTypeForDate, macrosForDay, type DayType } from '../../lib/nutrition'
 import { useUi } from '../../store/ui'
 import { EntryDialog } from './EntryDialog'
 import { MealSection } from './MealSection'
 
 type DialogState = { category: MealCategory; entry?: MealEntry } | null
+
+const DAY_TYPE_SHORT: Record<DayType, string> = {
+  entreno: 'Entreno',
+  entreno_cardio: '+ Cardio',
+  descanso_activo: 'Desc. act.',
+  descanso: 'Descanso',
+}
 
 export function TodayPage() {
   const date = useUi((s) => s.selectedDate)
@@ -61,9 +68,14 @@ export function TodayPage() {
         <SegmentedControl
           ariaLabel="Tipo de día"
           value={dayType}
-          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: t === 'descanso_activo' ? 'Desc. activo' : undefined }))}
+          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: DAY_TYPE_SHORT[t] }))}
           onChange={(t) => void chooseDayType(t)}
         />
+        {dayType === 'entreno_cardio' && (
+          <p className="mt-2 text-sm text-zinc-300">
+            Objetivo de pasos: <span className="font-semibold text-emerald-400">{(settings.stepsGoal ?? DEFAULT_STEPS_GOAL).toLocaleString('es')}</span>
+          </p>
+        )}
       </section>
 
       <section aria-label="Resumen del día" className="card flex flex-col items-center gap-4 sm:flex-row">

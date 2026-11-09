@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react'
 interface Option<T extends string> {
   value: T
   label: string
-  /** Etiqueta abreviada para contenedores muy estrechos (< 19.5 rem), para no partir el texto en dos líneas. */
+  /** Etiqueta abreviada para contenedores muy estrechos (< 32 rem), para no partir el texto en dos líneas. */
   short?: string
 }
 
@@ -61,8 +61,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
           >
             {o.short ? (
               <>
-                <span className="@max-[19.5rem]:hidden">{o.label}</span>
-                <span aria-hidden="true" className="hidden @max-[19.5rem]:inline">
+                <span className="@max-[32rem]:hidden">{o.label}</span>
+                <span aria-hidden="true" className="hidden @max-[32rem]:inline">
                   {o.short}
                 </span>
               </>

@@ -17,6 +17,8 @@ export interface Settings {
   deficit: number
   factors: Record<DayType, number>
   weekMap: WeekMap
+  /** Objetivo de pasos diarios (meta «Entreno + cardio»). Ausente = 10 000. */
+  stepsGoal?: number
   /** Sonido al terminar el descanso. */
   timerSound: boolean
   timerVibration: boolean

@@ -81,6 +81,14 @@ describe('rest-timer-sw: aviso de fin de descanso en segundo plano', () => {
     expect(sw.shown).toHaveLength(0)
   })
 
+  it('con `force` (prueba de Ajustes) avisa aunque la app esté a la vista', async () => {
+    const sw = loadSw({ clients: [{ visibilityState: 'visible', focus: async () => {} }] })
+    sw.message({ type: 'rest-timer:schedule', endAt: Date.now() + 5_000, force: true, title: 'Prueba' })
+    await sw.settle(6_000)
+    expect(sw.shown).toHaveLength(1)
+    expect(sw.shown[0]!.title).toBe('Prueba')
+  })
+
   it('sí avisa si las ventanas existen pero están ocultas', async () => {
     const sw = loadSw({ clients: [{ visibilityState: 'hidden', focus: async () => {} }] })
     sw.message({ type: 'rest-timer:schedule', endAt: Date.now() + 5_000 })

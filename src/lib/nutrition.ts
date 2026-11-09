@@ -2,7 +2,7 @@
 
 export type Sex = 'male' | 'female' | 'other'
 export type BmrFormula = 'male' | 'female'
-export type DayType = 'entreno' | 'descanso_activo' | 'descanso'
+export type DayType = 'entreno' | 'entreno_cardio' | 'descanso_activo' | 'descanso'
 
 /** Lunes (0) a domingo (6). */
 export type WeekMap = readonly [DayType, DayType, DayType, DayType, DayType, DayType, DayType]
@@ -58,6 +58,7 @@ export const LIMITS = {
 
 export const DEFAULT_FACTORS: Record<DayType, number> = {
   entreno: 1.55,
+  entreno_cardio: 1.65,
   descanso_activo: 1.45,
   descanso: 1.3,
 }
@@ -72,10 +73,15 @@ export const DEFAULT_WEEK_MAP: WeekMap = [
   'descanso', // domingo
 ]
 
-export const DAY_TYPES: readonly DayType[] = ['entreno', 'descanso_activo', 'descanso']
+export const DAY_TYPES: readonly DayType[] = ['entreno', 'entreno_cardio', 'descanso_activo', 'descanso']
+
+/** Objetivo de pasos diarios por defecto (se muestra en la meta «Entreno + cardio»). */
+export const DEFAULT_STEPS_GOAL = 10000
+export const STEPS_LIMITS = { min: 1000, max: 40000, step: 500 } as const
 
 export const DAY_TYPE_LABELS: Record<DayType, string> = {
   entreno: 'Entreno',
+  entreno_cardio: 'Entreno + cardio',
   descanso_activo: 'Descanso activo',
   descanso: 'Descanso',
 }
@@ -104,8 +110,13 @@ export function bmr(profile: NutritionProfile): number {
   return base + (formula === 'male' ? 5 : -161)
 }
 
+/** Factor de actividad; si faltara (ajustes guardados antes de existir ese tipo de día) usa el valor por defecto. */
+export function factorFor(factors: Partial<Record<DayType, number>>, dayType: DayType): number {
+  return factors[dayType] ?? DEFAULT_FACTORS[dayType]
+}
+
 export function maintenanceKcal(profile: NutritionProfile, dayType: DayType): number {
-  return bmr(profile) * profile.factors[dayType]
+  return bmr(profile) * factorFor(profile.factors, dayType)
 }
 
 export function targetKcal(profile: NutritionProfile, dayType: DayType): number {
@@ -115,7 +126,7 @@ export function targetKcal(profile: NutritionProfile, dayType: DayType): number 
 
 export function macrosForDay(profile: NutritionProfile, dayType: DayType): Macros {
   const b = bmr(profile)
-  const maintenance = b * profile.factors[dayType]
+  const maintenance = b * factorFor(profile.factors, dayType)
   const kcal = targetKcal(profile, dayType)
   const protein =
     clamp(profile.proteinPerKg, LIMITS.proteinPerKg.min, LIMITS.proteinPerKg.max) * profile.weightKg
@@ -134,6 +145,7 @@ export function macrosForDay(profile: NutritionProfile, dayType: DayType): Macro
 export function macrosForAllDays(profile: NutritionProfile): Record<DayType, Macros> {
   return {
     entreno: macrosForDay(profile, 'entreno'),
+    entreno_cardio: macrosForDay(profile, 'entreno_cardio'),
     descanso_activo: macrosForDay(profile, 'descanso_activo'),
     descanso: macrosForDay(profile, 'descanso'),
   }

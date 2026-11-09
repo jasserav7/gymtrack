@@ -1,8 +1,18 @@
+import { useEffect, useState } from 'react'
+import { onNotificationError, scheduleTestNotification } from '../../platform/notify'
 import { useNotifyStatus } from '../../hooks/useNotifyStatus'
 
 /** Estado del permiso de notificaciones, con el botón para pedirlo y ayuda si no llegan los avisos. */
 export function NotificationPermission() {
   const { status, request } = useNotifyStatus()
+  const [testMsg, setTestMsg] = useState<string | null>(null)
+
+  useEffect(() => onNotificationError((reason) => setTestMsg(`El sistema rechazó la notificación: ${reason}`)), [])
+
+  const sendTest = async () => {
+    const r = await scheduleTestNotification(8000)
+    setTestMsg(r.ok ? 'Enviada en 8 segundos. Bloquea la pantalla o sal de la app ahora.' : r.reason)
+  }
 
   return (
     <div className="space-y-2 rounded-lg bg-zinc-950 p-3 text-sm">
@@ -12,6 +22,19 @@ export function NotificationPermission() {
         <p role="status" className="text-emerald-400">
           Notificaciones permitidas ✓
         </p>
+      )}
+
+      {status === 'granted' && (
+        <div className="space-y-1">
+          <button type="button" className="btn" onClick={() => void sendTest()}>
+            Probar notificación
+          </button>
+          {testMsg && (
+            <p role="status" className="text-zinc-300">
+              {testMsg}
+            </p>
+          )}
+        </div>
       )}
 
       {status === 'default' && (

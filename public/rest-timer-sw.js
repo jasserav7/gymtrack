@@ -43,7 +43,8 @@ self.addEventListener('message', (event) => {
 
       // Con la app a la vista no se molesta: la propia página ya suena y vibra.
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      if (windows.some((client) => client.visibilityState === 'visible')) return
+      // (la notificación de prueba de Ajustes se salta esta comprobación: `force`).
+      if (!data.force && windows.some((client) => client.visibilityState === 'visible')) return
 
       pendingEndAt = null
       try {
@@ -57,8 +58,12 @@ self.addEventListener('message', (event) => {
           lang: 'es',
           data: { url: '/entrenamiento/sesion' },
         })
-      } catch {
+      } catch (error) {
         // Sin permiso de notificaciones (o bloqueadas): no hay nada que hacer; la app sigue sonando al volver.
+        // Se avisa a las ventanas abiertas para que la prueba de Ajustes pueda mostrar el motivo.
+        const reason = error && error.message ? String(error.message) : 'desconocido'
+        const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        for (const client of open) if (client.postMessage) client.postMessage({ type: 'rest-timer:error', reason })
       }
     })(),
   )

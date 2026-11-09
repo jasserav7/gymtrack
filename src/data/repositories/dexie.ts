@@ -1,12 +1,17 @@
 import { BACKUP_FORMAT, SCHEMA_VERSION, type Backup } from '../backup'
 import { db as defaultDb, type GymTrackDB } from '../db'
+import { DEFAULT_FACTORS } from '../../lib/nutrition'
 import type { Repositories } from './index'
 
 /** Implementación local-first con IndexedDB (Dexie). */
 export function createDexieRepositories(db: GymTrackDB): Repositories {
   return {
     settings: {
-      get: () => db.settings.get('main'),
+      get: async () => {
+        const s = await db.settings.get('main')
+        // Ajustes guardados antes de existir «Entreno + cardio»: se completan los factores que falten.
+        return s ? { ...s, factors: { ...DEFAULT_FACTORS, ...s.factors } } : s
+      },
       save: async (s) => {
         await db.settings.put(s)
       },

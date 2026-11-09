@@ -8,6 +8,8 @@ import {
   DAY_TYPES,
   DAY_TYPE_LABELS,
   LIMITS,
+  DEFAULT_STEPS_GOAL,
+  STEPS_LIMITS,
   needsConfirmation,
   resolveFormula,
   validateProfile,
@@ -132,6 +134,22 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           </div>
         </section>
 
+        <section className="card space-y-3" aria-labelledby="s-steps">
+          <h2 id="s-steps" className="font-semibold">
+            Pasos y cardio
+          </h2>
+          <NumberField
+            id="steps"
+            label="Objetivo de pasos al día"
+            suffix="pasos"
+            value={draft.stepsGoal ?? DEFAULT_STEPS_GOAL}
+            min={STEPS_LIMITS.min}
+            max={STEPS_LIMITS.max}
+            hint="Se muestra en la meta «Entreno + cardio»: los días que entrenas y además caminas o haces cardio. Sube el factor de actividad de ese día en «Factores»."
+            onChange={(stepsGoal) => update({ stepsGoal })}
+          />
+        </section>
+
         <section className="card space-y-3" aria-labelledby="s-factors">
           <h2 id="s-factors" className="font-semibold">
             Factores de actividad
@@ -208,7 +226,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-preview" className="mb-2 font-semibold">
             Tus metas
           </h2>
-          <MacroPreview profile={draft} />
+          <MacroPreview profile={draft} stepsGoal={draft.stepsGoal} />
         </section>
 
         {(errors.length > 0 || warnings.length > 0) && (
