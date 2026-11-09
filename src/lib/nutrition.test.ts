@@ -171,13 +171,21 @@ describe('mapa semanal', () => {
   })
 })
 
-describe('Entreno + cardio', () => {
-  it('queda entre entreno y el resto, con mantenimiento = BMR × 1.65', () => {
-    const all = macrosForAllDays(base)
-    expect(Math.abs(all.entreno_cardio.maintenance - all.entreno.bmr * 1.65)).toBeLessThanOrEqual(2)
-    expect(all.entreno_cardio.kcal).toBeGreaterThan(all.entreno.kcal)
+describe('Días con pasos (Entreno + cardio y Descanso activo)', () => {
+  it('con 10 000 pasos: descanso activo ≈ 2290 y entreno + cardio = entreno + las mismas kcal de pasos', () => {
+    const all = macrosForAllDays({ ...base, stepsGoal: 10000 })
+    expect(Math.abs(all.descanso_activo.kcal - 2290)).toBeLessThanOrEqual(10)
+    expect(all.entreno_cardio.kcal - all.entreno.kcal).toBeCloseTo(all.descanso_activo.kcal - all.descanso.kcal, -1)
     expect(all.entreno_cardio.proteinG).toBe(all.entreno.proteinG)
-    expect(all.entreno_cardio.carbsG).toBeGreaterThan(all.entreno.carbsG)
+  })
+
+  it('más pasos = más kcal en ambos días; los demás días no cambian', () => {
+    const few = macrosForAllDays({ ...base, stepsGoal: 1000 })
+    const many = macrosForAllDays({ ...base, stepsGoal: 40000 })
+    expect(many.entreno_cardio.kcal).toBeGreaterThan(few.entreno_cardio.kcal + 500)
+    expect(many.descanso_activo.kcal).toBeGreaterThan(few.descanso_activo.kcal + 500)
+    expect(many.entreno.kcal).toBe(few.entreno.kcal)
+    expect(many.descanso.kcal).toBe(few.descanso.kcal)
   })
 
   it('ajustes antiguos sin ese factor usan el valor por defecto', () => {

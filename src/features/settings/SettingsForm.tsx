@@ -6,6 +6,8 @@ import { Slider } from '../../components/Slider'
 import { NotificationPermission } from './NotificationPermission'
 import {
   DAY_TYPES,
+  FACTOR_DAY_TYPES,
+  stepsKcal,
   DAY_TYPE_LABELS,
   LIMITS,
   DEFAULT_FACTORS,
@@ -138,7 +140,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
 
         <section className="card space-y-3" aria-labelledby="s-steps">
           <h2 id="s-steps" className="font-semibold">
-            Pasos y cardio
+            Pasos al día
           </h2>
           <NumberField
             id="steps"
@@ -147,7 +149,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             value={draft.stepsGoal ?? DEFAULT_STEPS_GOAL}
             min={STEPS_LIMITS.min}
             max={STEPS_LIMITS.max}
-            hint="Se muestra en la meta «Entreno + cardio»: los días que entrenas y además caminas o haces cardio. Sube el factor de actividad de ese día en «Factores»."
+            hint={`«Entreno + cardio» = factor de Entreno + pasos; «Descanso activo» = factor de Descanso + pasos. Tus pasos suman ≈ ${Math.round(stepsKcal(draft)).toLocaleString('es')} kcal a esos días.`}
             onChange={(stepsGoal) => update({ stepsGoal })}
           />
         </section>
@@ -157,7 +159,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             Factores de actividad
           </h2>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-3">
-            {DAY_TYPES.map((d) => (
+            {FACTOR_DAY_TYPES.map((d) => (
               <NumberField
                 key={d}
                 id={`factor-${d}`}
@@ -228,7 +230,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-preview" className="mb-2 font-semibold">
             Tus metas
           </h2>
-          <MacroPreview profile={draft} stepsGoal={draft.stepsGoal} />
+          <MacroPreview profile={draft} />
         </section>
 
         {(errors.length > 0 || warnings.length > 0) && (

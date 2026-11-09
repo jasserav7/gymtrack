@@ -19,6 +19,8 @@ export interface NutritionProfile {
   /** Déficit en kcal respecto al mantenimiento. */
   deficit: number
   factors: Record<DayType, number>
+  /** Objetivo de pasos diarios; cuenta en «Entreno + cardio» y «Descanso activo». */
+  stepsGoal?: number
 }
 
 export interface Macros {
@@ -58,8 +60,9 @@ export const LIMITS = {
 
 export const DEFAULT_FACTORS: Record<DayType, number> = {
   entreno: 1.55,
-  entreno_cardio: 1.65,
-  descanso_activo: 1.45,
+  // Los días con pasos no usan factor propio: son el factor base (entreno o descanso) + las kcal de los pasos.
+  entreno_cardio: 1.55,
+  descanso_activo: 1.3,
   descanso: 1.3,
 }
 
@@ -77,6 +80,15 @@ export const DAY_TYPES: readonly DayType[] = ['entreno', 'entreno_cardio', 'desc
 
 /** Objetivo de pasos diarios por defecto (se muestra en la meta «Entreno + cardio»). */
 export const DEFAULT_STEPS_GOAL = 10000
+/** Gasto neto aproximado por paso: 0.00038 kcal por kg (≈ 0.0225 kcal/paso a 59 kg; 10 000 pasos ≈ +225 kcal, lo que equivale al factor 1.45 de descanso activo del brief). */
+export const KCAL_PER_STEP_PER_KG = 0.00038
+
+/** Tipos de día con factor de actividad editable. Los días con pasos parten del factor de entreno o de descanso. */
+export const FACTOR_DAY_TYPES: readonly DayType[] = ['entreno', 'descanso']
+
+/** Días con pasos: tipo de día → tipo de día base cuyo factor se usa. */
+export const STEP_DAY_BASE: Partial<Record<DayType, DayType>> = { entreno_cardio: 'entreno', descanso_activo: 'descanso' }
+
 export const STEPS_LIMITS = { min: 1000, max: 40000, step: 500 } as const
 
 export const DAY_TYPE_LABELS: Record<DayType, string> = {
@@ -115,7 +127,14 @@ export function factorFor(factors: Partial<Record<DayType, number>>, dayType: Da
   return factors[dayType] ?? DEFAULT_FACTORS[dayType]
 }
 
+/** kcal extra por caminar `stepsGoal` pasos (según el peso). */
+export function stepsKcal(profile: Pick<NutritionProfile, 'weightKg' | 'stepsGoal'>): number {
+  return (profile.stepsGoal ?? DEFAULT_STEPS_GOAL) * KCAL_PER_STEP_PER_KG * profile.weightKg
+}
+
 export function maintenanceKcal(profile: NutritionProfile, dayType: DayType): number {
+  const base = STEP_DAY_BASE[dayType]
+  if (base) return bmr(profile) * factorFor(profile.factors, base) + stepsKcal(profile)
   return bmr(profile) * factorFor(profile.factors, dayType)
 }
 
@@ -126,7 +145,7 @@ export function targetKcal(profile: NutritionProfile, dayType: DayType): number 
 
 export function macrosForDay(profile: NutritionProfile, dayType: DayType): Macros {
   const b = bmr(profile)
-  const maintenance = b * factorFor(profile.factors, dayType)
+  const maintenance = maintenanceKcal(profile, dayType)
   const kcal = targetKcal(profile, dayType)
   const protein =
     clamp(profile.proteinPerKg, LIMITS.proteinPerKg.min, LIMITS.proteinPerKg.max) * profile.weightKg

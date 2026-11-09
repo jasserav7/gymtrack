@@ -9,7 +9,8 @@ import {
 } from '../../lib/nutrition'
 
 /** Resultado en vivo para los tres tipos de día. */
-export function MacroPreview({ profile, stepsGoal = DEFAULT_STEPS_GOAL }: { profile: NutritionProfile; stepsGoal?: number }) {
+export function MacroPreview({ profile }: { profile: NutritionProfile }) {
+  const stepsGoal = profile.stepsGoal ?? DEFAULT_STEPS_GOAL
   if (resolveFormula(profile) === null) {
     return <p className="text-sm text-zinc-400">Elige la fórmula de BMR para ver tus metas.</p>
   }
@@ -25,7 +26,7 @@ export function MacroPreview({ profile, stepsGoal = DEFAULT_STEPS_GOAL }: { prof
             <div className="flex items-baseline justify-between">
               <span className="min-w-0 font-medium">
                 {DAY_TYPE_LABELS[d]}
-                {d === 'entreno_cardio' && (
+                {(d === 'entreno_cardio' || d === 'descanso_activo') && (
                   <span className="block text-xs font-normal text-zinc-400">
                     + {stepsGoal.toLocaleString('es')} pasos
                   </span>

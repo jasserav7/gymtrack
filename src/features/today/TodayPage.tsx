@@ -71,7 +71,7 @@ export function TodayPage() {
           options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: DAY_TYPE_SHORT[t] }))}
           onChange={(t) => void chooseDayType(t)}
         />
-        {dayType === 'entreno_cardio' && (
+        {(dayType === 'entreno_cardio' || dayType === 'descanso_activo') && (
           <p className="mt-2 text-sm text-zinc-300">
             Objetivo de pasos: <span className="font-semibold text-emerald-400">{(settings.stepsGoal ?? DEFAULT_STEPS_GOAL).toLocaleString('es')}</span>
           </p>
