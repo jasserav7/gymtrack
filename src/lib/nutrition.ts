@@ -1,0 +1,224 @@
+// Motor de nutrición: funciones puras, sin DOM ni base de datos.
+
+export type Sex = 'male' | 'female' | 'other'
+export type BmrFormula = 'male' | 'female'
+export type DayType = 'entreno' | 'descanso_activo' | 'descanso'
+
+/** Lunes (0) a domingo (6). */
+export type WeekMap = readonly [DayType, DayType, DayType, DayType, DayType, DayType, DayType]
+
+export interface NutritionProfile {
+  weightKg: number
+  heightCm: number
+  age: number
+  sex: Sex
+  /** Solo se usa si sex === 'other': fórmula elegida por el usuario. */
+  formulaForOther?: BmrFormula
+  proteinPerKg: number
+  fatPerKg: number
+  /** Déficit en kcal respecto al mantenimiento. */
+  deficit: number
+  factors: Record<DayType, number>
+}
+
+export interface Macros {
+  bmr: number
+  maintenance: number
+  kcal: number
+  proteinG: number
+  fatG: number
+  carbsG: number
+}
+
+export type WarningCode =
+  | 'minor'
+  | 'kcal_below_bmr'
+  | 'carbs_low'
+  | 'fat_below_floor'
+  | 'protein_out_of_recommended'
+  | 'formula_required'
+
+export interface NutritionWarning {
+  code: WarningCode
+  message: string
+  /** Si es true, no se debe guardar sin confirmación explícita del usuario. */
+  requiresConfirmation: boolean
+}
+
+export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const
+
+export const LIMITS = {
+  deficit: { min: 0, max: 500 },
+  proteinPerKg: { min: 1.2, max: 2.4, recommendedMin: 1.6, recommendedMax: 1.8 },
+  fatPerKgFloor: 0.8,
+  minCarbsG: 50,
+  adultAge: 18,
+  kcalStep: 5,
+} as const
+
+export const DEFAULT_FACTORS: Record<DayType, number> = {
+  entreno: 1.55,
+  descanso_activo: 1.45,
+  descanso: 1.3,
+}
+
+export const DEFAULT_WEEK_MAP: WeekMap = [
+  'entreno', // lunes
+  'entreno', // martes
+  'descanso_activo', // miércoles
+  'entreno', // jueves
+  'entreno', // viernes
+  'descanso', // sábado
+  'descanso', // domingo
+]
+
+export const DAY_TYPES: readonly DayType[] = ['entreno', 'descanso_activo', 'descanso']
+
+export const DAY_TYPE_LABELS: Record<DayType, string> = {
+  entreno: 'Entreno',
+  descanso_activo: 'Descanso activo',
+  descanso: 'Descanso',
+}
+
+export function roundToStep(value: number, step: number = LIMITS.kcalStep): number {
+  return Math.round(value / step) * step
+}
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+/** Fórmula de BMR a usar; null si el sexo es "otro" y aún no se eligió. */
+export function resolveFormula(
+  profile: Pick<NutritionProfile, 'sex' | 'formulaForOther'>,
+): BmrFormula | null {
+  if (profile.sex === 'other') return profile.formulaForOther ?? null
+  return profile.sex
+}
+
+/** Mifflin-St Jeor. Con sexo "otro" sin fórmula elegida lanza error: validar antes con `validateProfile`. */
+export function bmr(profile: NutritionProfile): number {
+  const formula = resolveFormula(profile)
+  if (formula === null) throw new Error('Falta elegir la fórmula de BMR para sexo "otro".')
+  const base = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age
+  return base + (formula === 'male' ? 5 : -161)
+}
+
+export function maintenanceKcal(profile: NutritionProfile, dayType: DayType): number {
+  return bmr(profile) * profile.factors[dayType]
+}
+
+export function targetKcal(profile: NutritionProfile, dayType: DayType): number {
+  const deficit = clamp(profile.deficit, LIMITS.deficit.min, LIMITS.deficit.max)
+  return roundToStep(maintenanceKcal(profile, dayType) - deficit)
+}
+
+export function macrosForDay(profile: NutritionProfile, dayType: DayType): Macros {
+  const b = bmr(profile)
+  const maintenance = b * profile.factors[dayType]
+  const kcal = targetKcal(profile, dayType)
+  const protein =
+    clamp(profile.proteinPerKg, LIMITS.proteinPerKg.min, LIMITS.proteinPerKg.max) * profile.weightKg
+  const fat = Math.max(profile.fatPerKg, LIMITS.fatPerKgFloor) * profile.weightKg
+  const carbs = (kcal - protein * KCAL_PER_G.protein - fat * KCAL_PER_G.fat) / KCAL_PER_G.carbs
+  return {
+    bmr: Math.round(b),
+    maintenance: Math.round(maintenance),
+    kcal,
+    proteinG: Math.round(protein),
+    fatG: Math.round(fat),
+    carbsG: Math.round(carbs),
+  }
+}
+
+export function macrosForAllDays(profile: NutritionProfile): Record<DayType, Macros> {
+  return {
+    entreno: macrosForDay(profile, 'entreno'),
+    descanso_activo: macrosForDay(profile, 'descanso_activo'),
+    descanso: macrosForDay(profile, 'descanso'),
+  }
+}
+
+/** Advertencias del perfil completo (todos los tipos de día). */
+export function validateProfile(profile: NutritionProfile): NutritionWarning[] {
+  const warnings: NutritionWarning[] = []
+
+  if (profile.age < LIMITS.adultAge) {
+    warnings.push({
+      code: 'minor',
+      message:
+        'Esta app no está pensada para menores de 18 años. Consulta con un profesional de la salud.',
+      requiresConfirmation: false,
+    })
+  }
+
+  if (resolveFormula(profile) === null) {
+    warnings.push({
+      code: 'formula_required',
+      message: 'Elige la fórmula de BMR que quieres usar (masculina o femenina).',
+      requiresConfirmation: true,
+    })
+    return warnings
+  }
+
+  const { proteinPerKg, fatPerKg } = profile
+  if (
+    proteinPerKg < LIMITS.proteinPerKg.recommendedMin ||
+    proteinPerKg > LIMITS.proteinPerKg.recommendedMax
+  ) {
+    warnings.push({
+      code: 'protein_out_of_recommended',
+      message: `Proteína fuera del rango recomendado (${LIMITS.proteinPerKg.recommendedMin}-${LIMITS.proteinPerKg.recommendedMax} g/kg).`,
+      requiresConfirmation: false,
+    })
+  }
+  if (fatPerKg < LIMITS.fatPerKgFloor) {
+    warnings.push({
+      code: 'fat_below_floor',
+      message: `La grasa no puede bajar de ${LIMITS.fatPerKgFloor} g/kg; se usará ese mínimo.`,
+      requiresConfirmation: false,
+    })
+  }
+
+  const b = bmr(profile)
+  for (const dayType of DAY_TYPES) {
+    const m = macrosForDay(profile, dayType)
+    const label = DAY_TYPE_LABELS[dayType].toLowerCase()
+    if (m.kcal < b) {
+      warnings.push({
+        code: 'kcal_below_bmr',
+        message: `En día de ${label} el objetivo (${m.kcal} kcal) queda por debajo de tu BMR (${Math.round(b)} kcal).`,
+        requiresConfirmation: true,
+      })
+    }
+    if (m.carbsG < LIMITS.minCarbsG) {
+      warnings.push({
+        code: 'carbs_low',
+        message: `En día de ${label} los carbohidratos salen en ${m.carbsG} g (menos de ${LIMITS.minCarbsG} g).`,
+        requiresConfirmation: true,
+      })
+    }
+  }
+  return warnings
+}
+
+export function needsConfirmation(warnings: readonly NutritionWarning[]): boolean {
+  return warnings.some((w) => w.requiresConfirmation)
+}
+
+/** Índice lunes=0 … domingo=6 a partir de una fecha en hora local. */
+export function weekdayIndex(date: Date): number {
+  return (date.getDay() + 6) % 7
+}
+
+export function dayTypeForDate(date: Date, weekMap: WeekMap, override?: DayType): DayType {
+  return override ?? weekMap[weekdayIndex(date)]!
+}
+
+/** Clave de día local "YYYY-MM-DD" (nunca UTC). */
+export function localDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}

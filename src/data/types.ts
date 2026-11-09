@@ -1,0 +1,205 @@
+import type { BmrFormula, DayType, Sex, WeekMap } from '../lib/nutrition'
+
+export type ID = string
+/** Día local en formato "YYYY-MM-DD". */
+export type DateKey = string
+
+export interface Settings {
+  id: 'main'
+  onboarded: boolean
+  weightKg: number
+  heightCm: number
+  age: number
+  sex: Sex
+  formulaForOther?: BmrFormula
+  proteinPerKg: number
+  fatPerKg: number
+  deficit: number
+  factors: Record<DayType, number>
+  weekMap: WeekMap
+  /** Sonido al terminar el descanso. */
+  timerSound: boolean
+  timerVibration: boolean
+}
+
+export type MealCategory = 'desayuno' | 'almuerzo' | 'cena' | 'snacks'
+export type AmountUnit = 'g' | 'porcion'
+
+/** Alimento reutilizable. Los valores nutricionales son para `baseAmount` en `unit`. */
+export interface Food {
+  id: ID
+  name: string
+  unit: AmountUnit
+  baseAmount: number
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  favorite: boolean
+  lastUsedAt?: number
+  createdAt: number
+}
+
+/** Entrada de comida: guarda una copia (snapshot) de los valores para no cambiar el historial si se edita el alimento. */
+export interface MealEntry {
+  id: ID
+  date: DateKey
+  category: MealCategory
+  foodId?: ID
+  name: string
+  amount: number
+  unit: AmountUnit
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  createdAt: number
+}
+
+export interface DayOverride {
+  date: DateKey
+  dayType: DayType
+}
+
+export type Muscle =
+  | 'Pecho'
+  | 'Espalda alta'
+  | 'Dorsales'
+  | 'Lumbar'
+  | 'Hombros'
+  | 'Bíceps'
+  | 'Tríceps'
+  | 'Antebrazos'
+  | 'Abdominales'
+  | 'Cuádriceps'
+  | 'Isquiotibiales'
+  | 'Glúteos'
+  | 'Aductores'
+  | 'Abductores'
+  | 'Pantorrillas'
+  | 'Cardio'
+  | 'Cuerpo completo'
+  | 'Otro'
+
+export type Equipment =
+  | 'Barra'
+  | 'Mancuerna'
+  | 'Máquina'
+  | 'Smith'
+  | 'Cable'
+  | 'Peso corporal'
+  | 'Banda'
+  | 'Kettlebell'
+  | 'Otro'
+
+export const MUSCLES: readonly Muscle[] = [
+  'Pecho',
+  'Espalda alta',
+  'Dorsales',
+  'Lumbar',
+  'Hombros',
+  'Bíceps',
+  'Tríceps',
+  'Antebrazos',
+  'Abdominales',
+  'Cuádriceps',
+  'Isquiotibiales',
+  'Glúteos',
+  'Aductores',
+  'Abductores',
+  'Pantorrillas',
+  'Cardio',
+  'Cuerpo completo',
+  'Otro',
+]
+
+export const EQUIPMENT: readonly Equipment[] = [
+  'Barra',
+  'Mancuerna',
+  'Máquina',
+  'Smith',
+  'Cable',
+  'Peso corporal',
+  'Banda',
+  'Kettlebell',
+  'Otro',
+]
+
+/** Ejercicio de la biblioteca (catálogo o personalizado). */
+export interface Exercise {
+  id: ID
+  name: string
+  muscle: Muscle
+  equipment: Equipment
+  isCustom: boolean
+  archived: boolean
+}
+
+export interface TemplateSet {
+  targetKg?: number
+  repsMin: number
+  repsMax: number
+}
+
+export interface TemplateExercise {
+  /** Id de esta fila dentro de la rutina (estable para reordenar). */
+  id: ID
+  exerciseId: ID
+  note: string
+  restSec: number
+  sets: TemplateSet[]
+}
+
+export interface Template {
+  id: ID
+  title: string
+  order: number
+  exercises: TemplateExercise[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface SessionSet {
+  kg: number | null
+  reps: number | null
+  rir?: number
+  done: boolean
+  completedAt?: number
+}
+
+export interface SessionExercise {
+  id: ID
+  exerciseId: ID
+  note: string
+  restSec: number
+  /** Rango objetivo copiado de la plantilla, para sugerir progresión. */
+  targets: TemplateSet[]
+  sets: SessionSet[]
+}
+
+export interface Session {
+  id: ID
+  templateId?: ID
+  title: string
+  startedAt: number
+  endedAt?: number
+  exercises: SessionExercise[]
+}
+
+export type BodyLogKind = 'weight' | 'waist'
+
+export interface BodyLog {
+  id: ID
+  date: DateKey
+  kind: BodyLogKind
+  value: number
+  createdAt: number
+}
+
+/** Temporizador de descanso en curso; la fuente de verdad es `endAt`. */
+export interface RestTimerState {
+  id: 'rest'
+  endAt: number
+  durationSec: number
+  sessionId?: ID
+}
