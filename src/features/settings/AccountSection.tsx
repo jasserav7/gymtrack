@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../auth/AuthContext'
+import { Modal } from '../../components/Modal'
+import { repos } from '../../hooks/data'
 import { useSync } from '../../sync/SyncContext'
 
 /** «hace 3 min» a partir de una marca de tiempo. */
@@ -10,12 +12,25 @@ function ago(ms: number): string {
   return `hace ${Math.round(s / 3600)} h`
 }
 
-/** Cuenta con la que se inició sesión, estado de la sincronización y cierre de sesión. */
+type Dialog = { kind: 'logout'; unsynced: boolean; active: boolean } | { kind: 'delete' } | null
+
+/** Cuenta con la que se inició sesión, estado de la sincronización, cierre de sesión y eliminación de la cuenta. */
 export function AccountSection() {
   const { user, offline, signOut } = useAuth()
   const { status, lastSyncAt, error, syncNow } = useSync()
   const [busy, setBusy] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>(null)
   if (!user) return null
+
+  // Al cerrar sesión se borran los datos de este dispositivo: antes se comprueba que todo esté en la cuenta.
+  const logOut = async () => {
+    setBusy(true)
+    const active = (await repos.sessions.getActive()) !== undefined
+    const synced = await syncNow()
+    if (synced && !active) await signOut()
+    else setDialog({ kind: 'logout', unsynced: !synced, active })
+    setBusy(false)
+  }
 
   return (
     <section className="card space-y-3" aria-labelledby="s-account">
@@ -44,17 +59,101 @@ export function AccountSection() {
         </button>
       </div>
 
-      <button
-        type="button"
-        className="btn"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true)
-          void signOut().finally(() => setBusy(false))
-        }}
-      >
-        Cerrar sesión
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="btn" disabled={busy} onClick={() => void logOut()}>
+          {busy ? 'Guardando y cerrando…' : 'Cerrar sesión'}
+        </button>
+        <button type="button" className="btn btn-ghost text-red-300" onClick={() => setDialog({ kind: 'delete' })}>
+          Eliminar cuenta
+        </button>
+      </div>
+      <p className="text-xs text-zinc-400">Al cerrar sesión se borran los datos de este dispositivo (siguen en tu cuenta).</p>
+
+      {dialog?.kind === 'logout' && (
+        <Modal title="¿Cerrar sesión de todos modos?" onClose={() => setDialog(null)}>
+          <div className="space-y-3">
+            {dialog.unsynced && (
+              <p role="alert" className="text-sm text-amber-200">
+                No pudimos enviar tus últimos cambios a tu cuenta (revisa tu conexión). Si cierras sesión ahora, se perderán.
+              </p>
+            )}
+            {dialog.active && (
+              <p role="alert" className="text-sm text-amber-200">
+                Tienes un entrenamiento en curso. Termínalo y guárdalo primero, o se perderá al cerrar sesión.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" className="btn btn-primary" onClick={() => setDialog(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn-danger" onClick={() => void signOut()}>
+                Cerrar y perderlos
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'delete' && <DeleteAccountDialog email={user.email} onClose={() => setDialog(null)} />}
     </section>
+  )
+}
+
+function DeleteAccountDialog({ email, onClose }: { email: string; onClose: () => void }) {
+  const { deleteAccount } = useAuth()
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || password.length === 0) return
+    setBusy(true)
+    setError(null)
+    // Si sale bien, la app pasa a la pantalla de acceso y este diálogo desaparece con ella.
+    const message = await deleteAccount(password)
+    if (message) {
+      setError(message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Eliminar cuenta" onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => void submit(e)}>
+        <p className="text-sm text-zinc-300">
+          Se borrarán la cuenta <strong className="break-all text-zinc-100">{email}</strong> y todos sus datos (rutinas, historial, comidas,
+          peso y ajustes) de nuestros servidores y de este dispositivo. <strong className="text-red-300">No se puede deshacer.</strong>
+        </p>
+        <p className="text-sm text-zinc-400">Si quieres conservar algo, exporta una copia en «Copia de seguridad» antes de continuar.</p>
+        <div>
+          <label htmlFor="delete-password" className="label">
+            Escribe tu contraseña para confirmar
+          </label>
+          <input
+            id="delete-password"
+            type="password"
+            className="input"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={error !== null}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn-danger" disabled={busy || password.length === 0}>
+            {busy ? 'Eliminando…' : 'Eliminar mi cuenta'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

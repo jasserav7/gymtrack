@@ -39,6 +39,15 @@ export async function logout(): Promise<void> {
   await send('/api/auth/logout', 'POST', {})
 }
 
+/** Elimina la cuenta y todos sus datos del servidor. Exige la contraseña. Devuelve el mensaje de error o null. */
+export async function deleteAccount(password: string): Promise<string | null> {
+  const res = await send('/api/auth/delete', 'POST', { password })
+  if (!res) return NETWORK_ERROR
+  if (res.status === 204) return null
+  const data = (await res.json().catch(() => null)) as { error?: string } | null
+  return data?.error ?? 'No se pudo eliminar la cuenta. Inténtalo de nuevo.'
+}
+
 /** ¿Hay sesión? `unreachable` = sin internet o servidor caído (no es lo mismo que "sin sesión"). */
 export async function me(): Promise<MeOutcome> {
   const res = await send('/api/auth/me', 'GET')

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { login, logout, me, register, type AuthOutcome, type AuthUser } from './authApi'
+import { deleteAccount, login, logout, me, register, type AuthOutcome, type AuthUser } from './authApi'
+import { wipeDeviceData } from './deviceData'
 import { AuthContext, type AuthState } from './AuthContext'
 
 const USER_KEY = 'gymtrack:user'
@@ -79,10 +80,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: async (email, password) => finish(await login(email, password)),
       signUp: async (email, password) => finish(await register(email, password)),
       recheck: check,
-      signOut: async () => {
+      signOut: async (options) => {
+        const id = state.user?.id
         await logout()
         cacheUser(null)
+        // Primero se desmonta la app (pantalla de acceso) y después se borran los datos: así no se ve el onboarding un instante.
         setState({ status: 'anonymous', user: null, offline: false })
+        if (id && !options?.keepData) await wipeDeviceData(id)
+      },
+      deleteAccount: async (password) => {
+        const id = state.user?.id
+        const error = await deleteAccount(password)
+        if (error) return error
+        cacheUser(null)
+        setState({ status: 'anonymous', user: null, offline: false })
+        if (id) await wipeDeviceData(id)
+        return null
       },
     }),
     [state, finish, check],

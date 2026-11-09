@@ -37,17 +37,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   })
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const syncNow = useCallback(async () => {
-    if (!userId) return
+  const syncNow = useCallback(async (): Promise<boolean> => {
+    if (!userId) return false
     setState((s) => ({ ...s, status: 'syncing', error: null }))
     try {
       await runSync(db, httpTransport, userId, storage)
       setState({ status: 'idle', lastSyncAt: Date.now(), error: null })
       setReady(true)
+      return true
     } catch (error) {
       const { status, message } = messageFor(error)
       setState((s) => ({ ...s, status, error: message }))
       if (error instanceof SyncError && error.kind === 'auth') void recheck()
+      return false
     }
   }, [userId, recheck])
 

@@ -7,7 +7,8 @@ export interface SyncState {
   /** Última vez que se sincronizó con éxito (ms), o null si aún no en esta sesión. */
   lastSyncAt: number | null
   error: string | null
-  syncNow: () => Promise<void>
+  /** Sincroniza ahora. Devuelve true si salió bien. */
+  syncNow: () => Promise<boolean>
 }
 
 export const SyncContext = createContext<SyncState | null>(null)

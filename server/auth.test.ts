@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { handleLogin, handleLogout, handleMe, handleRegister } from './authHandlers.ts'
+import { handleDeleteAccount, handleLogin, handleLogout, handleMe, handleRegister } from './authHandlers.ts'
 import { setDb, type Db } from './db.ts'
 import { migrate } from './migrations.ts'
 import { SESSION_COOKIE } from './sessions.ts'
@@ -163,5 +163,44 @@ describe('sesión', () => {
     await register('a@b.co')
     await pg.query('DELETE FROM users')
     expect((await pg.query('SELECT 1 FROM sessions')).rows).toHaveLength(0)
+  })
+})
+
+describe('eliminar cuenta', () => {
+  const del = (cookie: string | undefined, password: unknown, headers: Record<string, string> = {}) =>
+    handleDeleteAccount(post('/api/auth/delete', { password }, { ...(cookie ? { cookie } : {}), ...headers }))
+
+  it('con la contraseña correcta borra el usuario, sus sesiones y sus datos, y limpia la cookie', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    await register('beto@correo.com', PASSWORD, { 'x-real-ip': '5.5.5.5' })
+    await pg.query(`INSERT INTO records (user_id, tbl, id, data, updated_at, seq) SELECT id, 'foods', 'f1', '{"id":"f1"}', 1, nextval('records_seq') FROM users`)
+
+    const res = await del(cookie, PASSWORD)
+    expect(res.status).toBe(204)
+    expect(res.headers.getSetCookie()[0]).toMatch(/Max-Age=0/)
+    expect((await pg.query(`SELECT 1 FROM users WHERE email = 'ana@correo.com'`)).rows).toHaveLength(0)
+    expect((await me(cookie)).status).toBe(401)
+    // Solo se borra lo de esa cuenta.
+    expect((await pg.query('SELECT 1 FROM users')).rows).toHaveLength(1)
+    expect((await pg.query('SELECT 1 FROM records')).rows).toHaveLength(1)
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(401)
+  })
+
+  it('con una contraseña incorrecta no borra nada (y cuenta como intento fallido)', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    expect((await del(cookie, 'otra-clave-muy-larga')).status).toBe(401)
+    expect((await pg.query('SELECT 1 FROM users')).rows).toHaveLength(1)
+    for (let i = 0; i < 4; i++) await del(cookie, 'otra-clave-muy-larga')
+    expect((await del(cookie, PASSWORD)).status).toBe(429) // bloqueada tras 5 fallos
+    expect((await pg.query('SELECT 1 FROM users')).rows).toHaveLength(1)
+  })
+
+  it('exige sesión, contraseña y mismo sitio', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    expect((await del(undefined, PASSWORD)).status).toBe(401)
+    expect((await del(cookie, '')).status).toBe(400)
+    expect((await del(cookie, undefined)).status).toBe(400)
+    expect((await del(cookie, PASSWORD, { origin: 'https://malo.example' })).status).toBe(403)
+    expect((await pg.query('SELECT 1 FROM users')).rows).toHaveLength(1)
   })
 })

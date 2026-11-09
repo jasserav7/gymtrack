@@ -80,6 +80,35 @@ export async function handleLogout(request: Request): Promise<Response> {
   return noContent([clearedSessionCookie(request)])
 }
 
+/**
+ * Eliminar la cuenta: exige la contraseña (una sesión robada no basta) y borra al usuario;
+ * sus sesiones y todos sus datos sincronizados se borran en cascada.
+ */
+export async function handleDeleteAccount(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  const db = getDb()
+  const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
+  if (!user) return fail(401, 'No has iniciado sesión.')
+
+  const body = await readJson(request)
+  const password = body && typeof body.password === 'string' ? body.password : ''
+  if (password.length === 0 || password.length > 1024) return fail(400, 'Escribe tu contraseña para confirmar.')
+
+  // Mismo límite de intentos que el inicio de sesión: la contraseña no se puede adivinar desde aquí.
+  const emailBucket = `login:email:${hashKey(user.email)}`
+  if (await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+
+  const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
+  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, password))) {
+    await recordAttempt(db, emailBucket)
+    return fail(401, 'La contraseña no es correcta.')
+  }
+
+  await db.query(`DELETE FROM users WHERE id = $1`, [user.id])
+  await clearAttempts(db, emailBucket)
+  return noContent([clearedSessionCookie(request)])
+}
+
 export async function handleMe(request: Request): Promise<Response> {
   const user = await userForToken(getDb(), readCookie(request, SESSION_COOKIE))
   if (!user) return fail(401, 'No has iniciado sesión.')

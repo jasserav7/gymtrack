@@ -73,7 +73,7 @@ function OtherAccountData({ user }: { user: AuthUser }) {
         Iniciaste sesión como <strong className="break-all text-zinc-100">{user.email}</strong>, pero los datos guardados aquí pertenecen a otra cuenta.
         Para no mezclarlos, elige qué hacer:
       </p>
-      <button type="button" className="btn btn-primary" onClick={() => void signOut()}>
+      <button type="button" className="btn btn-primary" onClick={() => void signOut({ keepData: true })}>
         Cerrar sesión y volver a la otra cuenta
       </button>
       {!confirming ? (
