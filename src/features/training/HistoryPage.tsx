@@ -148,6 +148,7 @@ function SessionCard({ session, names }: { session: Session; names: Map<string, 
         </span>
       </summary>
       <div className="mt-3 space-y-3 border-t border-zinc-800 pt-3">
+        {session.notes && <p className="whitespace-pre-wrap rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">{session.notes}</p>}
         {session.exercises.map((e) => {
           const sets = doneSets(e)
           if (sets.length === 0) return null

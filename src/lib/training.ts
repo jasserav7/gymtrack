@@ -180,6 +180,41 @@ export function doneSets(e: Pick<SessionExercise, 'sets'>): SessionSet[] {
   return e.sets.filter((x) => x.done && x.reps !== null)
 }
 
+/** Series con valores pero sin marcar como hechas (no se guardan al terminar). */
+export function unfinishedSetCount(s: Session): number {
+  return s.exercises.reduce((n, e) => n + e.sets.filter((x) => !x.done).length, 0)
+}
+
+export interface FinalizeOptions {
+  title: string
+  notes: string
+  /** Nuevo inicio elegido por el usuario; la duración se conserva. */
+  startedAt?: number
+  /** Momento en que se pulsó "Terminar". */
+  now: number
+}
+
+/**
+ * Cierra la sesión para guardarla: conserva solo las series hechas (y los ejercicios que tengan alguna),
+ * aplica título/notas y, si se cambió la fecha, desplaza inicio y fin manteniendo la duración.
+ */
+export function finalizeSession(s: Session, o: FinalizeOptions): Session {
+  const duration = Math.max(0, o.now - s.startedAt)
+  const startedAt = o.startedAt ?? s.startedAt
+  const exercises = s.exercises
+    .map((e) => ({ ...e, sets: e.sets.filter((x) => x.done && x.reps !== null) }))
+    .filter((e) => e.sets.length > 0)
+  const notes = o.notes.trim()
+  return {
+    ...s,
+    title: o.title.trim() || s.title,
+    notes: notes === '' ? undefined : notes,
+    startedAt,
+    endedAt: startedAt + duration,
+    exercises,
+  }
+}
+
 export function sessionDoneCount(s: Session): number {
   return s.exercises.reduce((n, e) => n + doneSets(e).length, 0)
 }

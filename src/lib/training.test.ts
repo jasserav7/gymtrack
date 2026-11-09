@@ -5,6 +5,8 @@ import {
   addSessionSet,
   arrayMove,
   duplicateTemplate,
+  finalizeSession,
+  unfinishedSetCount,
   formatRestLabel,
   prefillSet,
   updateSessionExercise,
@@ -208,5 +210,46 @@ describe('valores prellenados (como Hevy)', () => {
     expect(formatRestLabel(90)).toBe('1min 30s')
     expect(formatRestLabel(180)).toBe('3min 0s')
     expect(formatRestLabel(45)).toBe('45s')
+  })
+})
+
+describe('terminar y guardar la sesión', () => {
+  const base = (): Session => {
+    let s = sessionFromTemplate(template, 's1', 1_000_000)
+    s = updateSessionSet(s, 0, 0, { kg: 60, reps: 5, done: true })
+    // serie 2 del press queda prellenada pero sin hacer; el ejercicio 'row' no se toca
+    return s
+  }
+
+  it('unfinishedSetCount cuenta las series sin marcar', () => {
+    expect(unfinishedSetCount(base())).toBe(2) // press serie 2 + remo serie 1
+  })
+
+  it('finalizeSession conserva solo series hechas y quita ejercicios sin series hechas', () => {
+    const f = finalizeSession(base(), { title: '  Upper A ', notes: '  buena sesión ', now: 1_000_000 + 45 * 60_000 })
+    expect(f.title).toBe('Upper A')
+    expect(f.notes).toBe('buena sesión')
+    expect(f.exercises).toHaveLength(1)
+    expect(f.exercises[0]!.sets).toHaveLength(1)
+    expect(f.endedAt).toBe(1_000_000 + 45 * 60_000)
+  })
+
+  it('título vacío conserva el original y notas vacías se omiten', () => {
+    const f = finalizeSession(base(), { title: '   ', notes: '  ', now: 2_000_000 })
+    expect(f.title).toBe('Upper')
+    expect(f.notes).toBeUndefined()
+  })
+
+  it('cambiar la fecha desplaza inicio y fin conservando la duración', () => {
+    const f = finalizeSession(base(), { title: 'Upper', notes: '', now: 1_000_000 + 30 * 60_000, startedAt: 500_000 })
+    expect(f.startedAt).toBe(500_000)
+    expect(f.endedAt).toBe(500_000 + 30 * 60_000)
+  })
+
+  it('no modifica la sesión original', () => {
+    const s = base()
+    finalizeSession(s, { title: 'X', notes: 'n', now: 9_000_000 })
+    expect(s.endedAt).toBeUndefined()
+    expect(s.exercises).toHaveLength(2)
   })
 })

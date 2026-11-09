@@ -185,6 +185,8 @@ export interface Session {
   id: ID
   templateId?: ID
   title: string
+  /** Comentario del entrenamiento, escrito al guardarlo. */
+  notes?: string
   startedAt: number
   endedAt?: number
   exercises: SessionExercise[]

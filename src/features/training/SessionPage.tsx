@@ -28,6 +28,7 @@ import {
   updateSessionSet,
 } from '../../lib/training'
 import { ExercisePicker } from './ExercisePicker'
+import { SaveWorkout } from './SaveWorkout'
 
 export function SessionPage() {
   const active = useActiveSession()
@@ -54,6 +55,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   const [picker, setPicker] = useState(false)
   const [timerDialog, setTimerDialog] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  /** Si tiene valor, se muestra la pantalla "Guardar entrenamiento" (fija la duración). */
+  const [finishedAt, setFinishedAt] = useState<number | null>(null)
   const now = useNow(1000)
   useWakeLock(true)
 
@@ -86,13 +89,9 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
     if (ex.restSec > 0) void startRest(ex.restSec)
   }
 
-  const finish = async () => {
-    const finalSession: Session = { ...session, endedAt: Date.now() }
-    if (sessionDoneCount(finalSession) === 0) {
-      await repos.sessions.remove(session.id)
-    } else {
-      await repos.sessions.save(finalSession)
-    }
+  /** Guarda la sesión ya revisada en la pantalla de confirmación. */
+  const save = async (final: Session) => {
+    await repos.sessions.save(final)
     await repos.restTimer.clear()
     navigate('/entrenamiento')
   }
@@ -112,6 +111,18 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   const done = sessionDoneCount(session)
   const volume = Math.round(sessionVolume(session))
 
+  if (finishedAt !== null) {
+    return (
+      <SaveWorkout
+        session={session}
+        endedAt={finishedAt}
+        onBack={() => setFinishedAt(null)}
+        onSave={(final) => void save(final)}
+        onDiscard={() => void cancel()}
+      />
+    )
+  }
+
   return (
     <div className="space-y-4">
       <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/95 px-4 py-2 backdrop-blur">
@@ -125,7 +136,10 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           <button type="button" className="btn btn-ghost px-2" aria-label="Temporizador de descanso" onClick={() => setTimerDialog(true)}>
             <ClockIcon size={26} />
           </button>
-          <button type="button" className="btn btn-primary px-5 text-base" onClick={() => void finish()}>
+          <button type="button" className="btn btn-primary px-5 text-base" onClick={() => {
+              setFinishedAt(Date.now())
+              void repos.restTimer.clear() // al terminar, el descanso en curso ya no aplica
+            }}>
             Terminar
           </button>
         </div>
