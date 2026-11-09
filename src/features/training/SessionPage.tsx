@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { CellInput } from '../../components/CellInput'
 import { ExerciseInfoDialog } from '../../components/ExerciseInfoDialog'
 import { ExerciseThumb } from '../../components/ExerciseThumb'
+import { Modal } from '../../components/Modal'
 import { newId } from '../../data/defaults'
-import type { Exercise, Session, SessionExercise } from '../../data/types'
+import type { Exercise, Session, SessionExercise, SessionSet } from '../../data/types'
 import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
 import { useNow } from '../../hooks/useNow'
 import { useWakeLock } from '../../hooks/useWakeLock'
@@ -14,14 +15,16 @@ import {
   addExerciseToSession,
   addSessionSet,
   formatRepRange,
-  formatSet,
+  formatRestLabel,
   previousByExercise,
   previousSetAt,
   removeSessionExercise,
   removeSessionSet,
+  restOptions,
   sessionDoneCount,
   sessionVolume,
   suggestProgression,
+  updateSessionExercise,
   updateSessionSet,
 } from '../../lib/training'
 import { ExercisePicker } from './ExercisePicker'
@@ -42,11 +45,14 @@ interface Props {
   exercises: Exercise[]
 }
 
+const TIMER_PRESETS = [30, 60, 90, 120, 180, 300]
+
 function ActiveSession({ initial, sessions, exercises }: Props) {
   const navigate = useNavigate()
   // Copia local para que escribir sea instantáneo; cada cambio también se guarda en IndexedDB.
   const [session, setSession] = useState<Session>(initial)
   const [picker, setPicker] = useState(false)
+  const [timerDialog, setTimerDialog] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const now = useNow(1000)
   useWakeLock(true)
@@ -59,6 +65,10 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
     void repos.sessions.save(next)
   }
 
+  const startRest = (seconds: number) =>
+    repos.restTimer.set({ id: 'rest', ...startTimer(Date.now(), seconds), sessionId: session.id })
+
+  /** Marca/desmarca una serie. Al marcarla se arranca el descanso del ejercicio (como en Hevy). */
   const toggleDone = (exIdx: number, setIdx: number) => {
     const ex = session.exercises[exIdx]
     const set = ex?.sets[setIdx]
@@ -69,11 +79,11 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
     }
     const prev = previousSetAt(previous.get(ex.exerciseId), setIdx)
     const reps = set.reps ?? prev?.reps ?? null
-    if (reps === null) return // sin reps no se puede completar
+    if (reps === null) return // ejercicio nuevo sin reps escritas
     const kg = set.kg ?? prev?.kg ?? ex.targets[setIdx]?.targetKg ?? 0
-    unlockAudio() // gesto del usuario
+    unlockAudio() // gesto del usuario: habilita el sonido del temporizador (iOS)
     commit(updateSessionSet(session, exIdx, setIdx, { kg, reps, done: true, completedAt: Date.now() }))
-    if (ex.restSec > 0) void repos.restTimer.set({ id: 'rest', ...startTimer(Date.now(), ex.restSec), sessionId: session.id })
+    if (ex.restSec > 0) void startRest(ex.restSec)
   }
 
   const finish = async () => {
@@ -95,27 +105,37 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
 
   const addExercises = (list: Exercise[]) => {
     let next = session
-    for (const ex of list) next = addExerciseToSession(next, ex, newId())
+    for (const ex of list) next = addExerciseToSession(next, ex, newId(), 90, previous)
     commit(next)
   }
 
   const done = sessionDoneCount(session)
-  const total = session.exercises.reduce((n, e) => n + e.sets.length, 0)
   const volume = Math.round(sessionVolume(session))
 
   return (
     <div className="space-y-4">
       <header className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/95 px-4 py-2 backdrop-blur">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold">{session.title}</h1>
-          <p className="text-xs tabular-nums text-zinc-400">
-            {formatClock((now - session.startedAt) / 1000)} · {done}/{total} series · {volume} kg
-          </p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => void finish()}>
-          Terminar
+        <button type="button" className="btn btn-ghost min-w-0 gap-2 px-2 text-base" onClick={() => navigate('/entrenamiento')} aria-label="Minimizar entrenamiento (sigue en curso)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+          <span className="truncate">{session.title}</span>
         </button>
+        <div className="flex items-center gap-2">
+          <button type="button" className="btn btn-ghost px-2" aria-label="Temporizador de descanso" onClick={() => setTimerDialog(true)}>
+            <ClockIcon size={26} />
+          </button>
+          <button type="button" className="btn btn-primary px-5 text-base" onClick={() => void finish()}>
+            Terminar
+          </button>
+        </div>
       </header>
+
+      <section aria-label="Resumen" className="grid grid-cols-3 gap-2 px-1">
+        <Stat label="Duración" value={formatClock((now - session.startedAt) / 1000)} accent />
+        <Stat label="Volumen" value={`${volume.toLocaleString('es-419')} kg`} />
+        <Stat label="Series" value={String(done)} />
+      </section>
 
       {session.exercises.length === 0 && (
         <p className="card text-sm text-zinc-400">Añade ejercicios para empezar a registrar series.</p>
@@ -130,7 +150,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           prev={previous.get(ex.exerciseId)}
           onToggle={(setIdx) => toggleDone(exIdx, setIdx)}
           onPatch={(setIdx, patch) => commit(updateSessionSet(session, exIdx, setIdx, patch))}
-          onAddSet={() => commit(addSessionSet(session, exIdx))}
+          onPatchExercise={(patch) => commit(updateSessionExercise(session, exIdx, patch))}
+          onAddSet={() => commit(addSessionSet(session, exIdx, previous))}
           onRemoveSet={(setIdx) => commit(removeSessionSet(session, exIdx, setIdx))}
           onRemove={() => commit(removeSessionExercise(session, exIdx))}
         />
@@ -140,7 +161,7 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
         + Añadir ejercicio
       </button>
 
-      <div className="pt-4 text-center">
+      <div className="pt-2 text-center">
         {confirmCancel ? (
           <button type="button" className="btn btn-danger" onClick={() => void cancel()}>
             ¿Seguro? Se perderá el entrenamiento
@@ -151,15 +172,57 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           </button>
         )}
       </div>
-      <p className="text-center text-xs text-zinc-400">
-        <Link to="/entrenamiento" className="underline">
-          Salir sin terminar
-        </Link>{' '}
-        (el entrenamiento queda guardado)
-      </p>
 
       {picker && <ExercisePicker onAdd={addExercises} onClose={() => setPicker(false)} />}
+
+      {timerDialog && (
+        <Modal title="Temporizador de descanso" onClose={() => setTimerDialog(false)}>
+          <p className="mb-3 text-sm text-zinc-400">Inicia un descanso manual. También arranca solo al marcar una serie.</p>
+          <div className="grid grid-cols-3 gap-2">
+            {TIMER_PRESETS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="btn"
+                onClick={() => {
+                  unlockAudio()
+                  void startRest(s)
+                  setTimerDialog(false)
+                }}
+              >
+                {formatClock(s)}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
     </div>
+  )
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div>
+      <div className="text-xs text-zinc-400">{label}</div>
+      <div className={`text-xl font-semibold tabular-nums ${accent ? 'text-emerald-400' : ''}`}>{value}</div>
+    </div>
+  )
+}
+
+function ClockIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 2M9 2h6" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
   )
 }
 
@@ -167,136 +230,188 @@ interface BlockProps {
   ex: SessionExercise
   name: string
   exercise?: Exercise
-  prev: Session['exercises'][number]['sets'] | undefined
+  prev: SessionSet[] | undefined
   onToggle: (setIdx: number) => void
-  onPatch: (setIdx: number, patch: Partial<SessionExercise['sets'][number]>) => void
+  onPatch: (setIdx: number, patch: Partial<SessionSet>) => void
+  onPatchExercise: (patch: Partial<Pick<SessionExercise, 'restSec' | 'note'>>) => void
   onAddSet: () => void
   onRemoveSet: (setIdx: number) => void
   onRemove: () => void
 }
 
-function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onAddSet, onRemoveSet, onRemove }: BlockProps) {
+function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExercise, onAddSet, onRemoveSet, onRemove }: BlockProps) {
   const [menu, setMenu] = useState(false)
   const [info, setInfo] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
+  const [rirChosen, setRirChosen] = useState(false)
+  const showRir = rirChosen || ex.sets.some((s) => s.rir !== undefined)
   const suggestion = suggestProgression(prev, ex.targets)
   const target = ex.targets[0]
   const sameTarget = ex.targets.length > 0 && ex.targets.every((t) => t.repsMin === target?.repsMin && t.repsMax === target?.repsMax)
 
+  const cols = showRir
+    ? 'grid-cols-[2.5rem_minmax(0,1fr)_4rem_4rem_3.5rem_2.75rem]'
+    : 'grid-cols-[2.5rem_minmax(0,1fr)_4.5rem_4.5rem_2.75rem]'
+
   return (
     <section className="card" aria-label={name}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-3">
-          <ExerciseThumb exercise={exercise} onClick={exercise ? () => setInfo(true) : undefined} />
-          <div className="min-w-0">
-          <h2 className="font-semibold">{name}</h2>
-          <p className="text-xs text-zinc-400">
-            {ex.targets.length > 0 &&
-              (sameTarget && target
-                ? `Objetivo: ${ex.targets.length} × ${formatRepRange(target)} reps · `
-                : `Objetivo: ${ex.targets.map(formatRepRange).join(' / ')} reps · `)}
-            Descanso {formatClock(ex.restSec)}
-          </p>
-          </div>
+      <div className="flex items-center gap-3">
+        <ExerciseThumb exercise={exercise} size={56} onClick={exercise ? () => setInfo(true) : undefined} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold leading-tight text-emerald-400">{name}</h2>
+          {ex.targets.length > 0 && target && (
+            <p className="text-xs text-zinc-400">
+              Objetivo: {sameTarget ? `${ex.targets.length} × ${formatRepRange(target)}` : ex.targets.map(formatRepRange).join(' / ')} reps
+            </p>
+          )}
         </div>
         <button type="button" className="btn btn-ghost" aria-label={`Más opciones de ${name}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-          ⋮
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="5" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="12" cy="19" r="2" />
+          </svg>
         </button>
       </div>
-      {info && exercise && <ExerciseInfoDialog exercise={exercise} onClose={() => setInfo(false)} />}
+
       {menu && (
-        <div className="mt-2 flex">
+        <div className="mt-2 flex flex-wrap gap-2 rounded-lg bg-zinc-950 p-2">
+          <button type="button" className="btn" onClick={() => setRirChosen((v) => !v)} disabled={ex.sets.some((s) => s.rir !== undefined)}>
+            {showRir ? 'Ocultar RIR' : 'Mostrar RIR'}
+          </button>
+          <button type="button" className="btn" disabled={ex.sets.length <= 1} onClick={() => onRemoveSet(ex.sets.length - 1)}>
+            Quitar última serie
+          </button>
           <button type="button" className="btn btn-danger ml-auto" onClick={onRemove}>
             Quitar ejercicio
           </button>
         </div>
       )}
-      {ex.note && <p className="mt-2 rounded-lg bg-amber-950/40 p-2 text-sm text-amber-200">{ex.note}</p>}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <label className="btn relative cursor-pointer gap-2 font-medium">
+          <ClockIcon />
+          Descanso: {formatRestLabel(ex.restSec)}
+          <select
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
+            aria-label={`Descanso de ${name}`}
+            value={ex.restSec}
+            onChange={(e) => onPatchExercise({ restSec: Number(e.target.value) })}
+          >
+            {restOptions(ex.restSec).map((s) => (
+              <option key={s} value={s}>
+                {s === 0 ? 'Sin descanso' : formatRestLabel(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="btn gap-2 font-medium" aria-expanded={noteOpen || ex.note !== ''} onClick={() => setNoteOpen((o) => !o)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5M12 11v6M9 14h6" />
+          </svg>
+          Nota
+        </button>
+      </div>
+
+      {(noteOpen || ex.note !== '') && (
+        <textarea
+          className="input mt-2 min-h-16 py-2 text-sm"
+          aria-label={`Nota de ${name}`}
+          placeholder="Escribe una nota para este ejercicio…"
+          value={ex.note}
+          onChange={(e) => onPatchExercise({ note: e.target.value })}
+        />
+      )}
+
       {suggestion && (
         <p role="note" className="mt-2 rounded-lg bg-emerald-950/50 p-2 text-sm text-emerald-300">
           ↑ {suggestion.message}
         </p>
       )}
 
-      <table className="mt-3 w-full text-sm">
-        <thead>
-          <tr className="text-xs uppercase text-zinc-400">
-            <th className="w-8 text-left font-medium">Serie</th>
-            <th className="font-medium">Anterior</th>
-            <th className="font-medium">Kg</th>
-            <th className="font-medium">Reps</th>
-            <th className="w-14 font-medium">RIR</th>
-            <th className="w-12">
-              <span className="sr-only">Hecha</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+      <div className="mt-4" role="table" aria-label={`Series de ${name}`}>
+        <div role="row" className={`grid ${cols} items-center gap-2 px-1 pb-1 text-xs font-medium uppercase text-zinc-400`}>
+          <span role="columnheader">Serie</span>
+          <span role="columnheader">Anterior</span>
+          <span role="columnheader" className="text-center">
+            Kg
+          </span>
+          <span role="columnheader" className="text-center">
+            Reps
+          </span>
+          {showRir && (
+            <span role="columnheader" className="text-center">
+              RIR
+            </span>
+          )}
+          <span role="columnheader" className="sr-only">
+            Hecha
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
           {ex.sets.map((set, i) => {
             const p = previousSetAt(prev, i)
-            const canComplete = set.done || set.reps !== null || p?.reps !== undefined
+            const canComplete = set.done || set.reps !== null || p?.reps != null
             return (
-              <tr key={i} className={set.done ? 'bg-emerald-950/40' : ''}>
-                <td className="py-1 pl-1 font-semibold">{i + 1}</td>
-                <td className="px-1 text-center text-xs text-zinc-400">{p ? formatSet(p) : '—'}</td>
-                <td className="px-1 py-1">
-                  <CellInput
-                    label={`Kg, serie ${i + 1}`}
-                    value={set.kg}
-                    placeholder={p?.kg !== undefined && p.kg !== null ? String(p.kg) : ex.targets[i]?.targetKg ? String(ex.targets[i]?.targetKg) : '0'}
-                    onChange={(kg) => onPatch(i, { kg })}
-                  />
-                </td>
-                <td className="px-1 py-1">
-                  <CellInput
-                    label={`Reps, serie ${i + 1}`}
-                    value={set.reps}
-                    placeholder={p?.reps !== undefined && p.reps !== null ? String(p.reps) : ex.targets[i] ? formatRepRange(ex.targets[i]) : ''}
-                    onChange={(reps) => onPatch(i, { reps })}
-                  />
-                </td>
-                <td className="px-1 py-1">
-                  <select
-                    className="input px-1 text-center"
-                    aria-label={`RIR, serie ${i + 1}`}
-                    value={set.rir ?? ''}
-                    onChange={(e) => onPatch(i, { rir: e.target.value === '' ? undefined : Number(e.target.value) })}
-                  >
-                    <option value="">—</option>
-                    {[0, 1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="pl-1">
+              <div
+                key={i}
+                role="row"
+                className={`grid ${cols} items-center gap-2 rounded-lg px-1 py-1 ${set.done ? 'bg-emerald-900/40' : ''}`}
+              >
+                <span role="cell" className="flex h-11 items-center justify-center rounded-lg bg-zinc-800 font-semibold tabular-nums">
+                  {i + 1}
+                </span>
+                <span role="cell" className="truncate text-sm tabular-nums text-zinc-400">
+                  {p ? `${p.kg ?? 0}kg × ${p.reps}` : '—'}
+                </span>
+                <span role="cell">
+                  <CellInput label={`Kg, serie ${i + 1}`} value={set.kg} placeholder="0" className="h-11 text-lg" onChange={(kg) => onPatch(i, { kg })} />
+                </span>
+                <span role="cell">
+                  <CellInput label={`Reps, serie ${i + 1}`} value={set.reps} placeholder={ex.targets[i] ? formatRepRange(ex.targets[i]!) : ''} className="h-11 text-lg" onChange={(reps) => onPatch(i, { reps })} />
+                </span>
+                {showRir && (
+                  <span role="cell">
+                    <select
+                      className="input h-11 px-1 text-center"
+                      aria-label={`RIR, serie ${i + 1}`}
+                      value={set.rir ?? ''}
+                      onChange={(e) => onPatch(i, { rir: e.target.value === '' ? undefined : Number(e.target.value) })}
+                    >
+                      <option value="">—</option>
+                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                )}
+                <span role="cell">
                   <button
                     type="button"
-                    className={`btn px-2 ${set.done ? 'btn-primary' : ''}`}
+                    className={`flex h-11 w-full cursor-pointer items-center justify-center rounded-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'} disabled:cursor-not-allowed disabled:opacity-40`}
                     aria-label={set.done ? `Desmarcar serie ${i + 1}` : `Marcar serie ${i + 1} como hecha`}
                     aria-pressed={set.done}
                     disabled={!canComplete}
+                    title={canComplete ? undefined : 'Escribe las repeticiones para completar la serie'}
                     onClick={() => onToggle(i)}
                   >
-                    ✓
+                    <CheckIcon />
                   </button>
-                </td>
-              </tr>
+                </span>
+              </div>
             )
           })}
-        </tbody>
-      </table>
-
-      <div className="mt-3 flex gap-2">
-        <button type="button" className="btn flex-1" onClick={onAddSet}>
-          + Añadir serie
-        </button>
-        {ex.sets.length > 1 && (
-          <button type="button" className="btn btn-ghost" onClick={() => onRemoveSet(ex.sets.length - 1)}>
-            Quitar última
-          </button>
-        )}
+        </div>
       </div>
+
+      <button type="button" className="btn mt-3 w-full gap-2 text-base" onClick={onAddSet}>
+        + Añadir serie
+      </button>
+
+      {info && exercise && <ExerciseInfoDialog exercise={exercise} onClose={() => setInfo(false)} />}
     </section>
   )
 }

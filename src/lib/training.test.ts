@@ -5,6 +5,9 @@ import {
   addSessionSet,
   arrayMove,
   duplicateTemplate,
+  formatRestLabel,
+  prefillSet,
+  updateSessionExercise,
   estimate1RM,
   previousByExercise,
   previousSetAt,
@@ -160,5 +163,50 @@ describe('sesión anterior y progresión', () => {
     expect(estimate1RM(100, 1)).toBe(100)
     expect(estimate1RM(100, 5)).toBeCloseTo(116.67, 1)
     expect(estimate1RM(0, 5)).toBe(0)
+  })
+})
+
+describe('valores prellenados (como Hevy)', () => {
+  const prev = new Map([['bench', [{ kg: 60, reps: 5, done: true }, { kg: 62.5, reps: 4, done: true }]]])
+
+  it('prefillSet: sesión anterior > objetivo de la rutina > vacío', () => {
+    expect(prefillSet({ kg: 20, reps: 7, done: true }, { repsMin: 6, repsMax: 8, targetKg: 15 })).toEqual({ kg: 20, reps: 7, done: false })
+    expect(prefillSet(undefined, { repsMin: 4, repsMax: 5, targetKg: 15 })).toEqual({ kg: 15, reps: 5, done: false })
+    expect(prefillSet(undefined, { repsMin: 4, repsMax: 5 })).toEqual({ kg: null, reps: 5, done: false })
+    expect(prefillSet(undefined, undefined)).toEqual({ kg: null, reps: null, done: false })
+  })
+
+  it('sessionFromTemplate rellena con la sesión anterior y nunca marca series como hechas', () => {
+    const s = sessionFromTemplate(template, 's', 0, prev)
+    expect(s.exercises[0]!.sets.map((x) => [x.kg, x.reps, x.done])).toEqual([[60, 5, false], [62.5, 4, false]])
+    // 'row' no tiene historial: reps = tope del rango objetivo (6)
+    expect(s.exercises[1]!.sets[0]).toEqual({ kg: null, reps: 6, done: false })
+  })
+
+  it('sin historial usa el tope del rango, así el check siempre se puede marcar', () => {
+    const s = sessionFromTemplate(template, 's', 0)
+    expect(s.exercises[0]!.sets.every((x) => x.reps === 5 && !x.done)).toBe(true)
+  })
+
+  it('addSessionSet copia kg y reps de la última serie', () => {
+    let s = sessionFromTemplate(template, 's', 0)
+    s = updateSessionSet(s, 0, 1, { kg: 70, reps: 3 })
+    const added = addSessionSet(s, 0).exercises[0]!.sets
+    expect(added).toHaveLength(3)
+    expect(added[2]).toEqual({ kg: 70, reps: 3, done: false })
+  })
+
+  it('updateSessionExercise cambia descanso y nota solo en la sesión', () => {
+    const s = sessionFromTemplate(template, 's', 0)
+    const s2 = updateSessionExercise(s, 0, { restSec: 120, note: 'ok' })
+    expect(s2.exercises[0]).toMatchObject({ restSec: 120, note: 'ok' })
+    expect(s.exercises[0]!.restSec).toBe(180)
+    expect(template.exercises[0]!.restSec).toBe(180)
+  })
+
+  it('formatRestLabel', () => {
+    expect(formatRestLabel(90)).toBe('1min 30s')
+    expect(formatRestLabel(180)).toBe('3min 0s')
+    expect(formatRestLabel(45)).toBe('45s')
   })
 })

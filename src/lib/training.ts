@@ -49,6 +49,12 @@ export function formatRepRange(s: TemplateSet): string {
   return s.repsMin === s.repsMax ? String(s.repsMin) : `${s.repsMin}-${s.repsMax}`
 }
 
+/** 90 → "1min 30s"; 45 → "45s"; 180 → "3min 0s" (como Hevy). */
+export function formatRestLabel(sec: number): string {
+  if (sec < 60) return `${sec}s`
+  return `${Math.floor(sec / 60)}min ${sec % 60}s`
+}
+
 export function duplicateTemplate(
   t: Template,
   newId: () => ID,
@@ -76,35 +82,55 @@ export function emptySession(id: ID, now: number, title = 'Entrenamiento'): Sess
   return { id, title, startedAt: now, exercises: [] }
 }
 
-function sessionExerciseFromTemplate(e: TemplateExercise): SessionExercise {
+/**
+ * Serie inicial con valores ya puestos (como Hevy): lo de la sesión anterior; si no hay, el objetivo de la rutina
+ * (kg objetivo y el tope del rango de reps). Se pueden editar; solo cuentan al marcar la serie como hecha.
+ */
+export function prefillSet(prev: SessionSet | undefined, target: TemplateSet | undefined): SessionSet {
+  return { kg: prev?.kg ?? target?.targetKg ?? null, reps: prev?.reps ?? target?.repsMax ?? null, done: false }
+}
+
+function sessionExerciseFromTemplate(e: TemplateExercise, previous?: ReadonlyMap<ID, SessionSet[]>): SessionExercise {
+  const prev = previous?.get(e.exerciseId)
   return {
     id: e.id,
     exerciseId: e.exerciseId,
     note: e.note,
     restSec: e.restSec,
     targets: e.sets.map((s) => ({ ...s })),
-    sets: e.sets.map(() => ({ kg: null, reps: null, done: false })),
+    sets: e.sets.map((target, i) => prefillSet(previousSetAt(prev, i), target)),
   }
 }
 
-export function sessionFromTemplate(t: Template, id: ID, now: number): Session {
+export function sessionFromTemplate(
+  t: Template,
+  id: ID,
+  now: number,
+  previous?: ReadonlyMap<ID, SessionSet[]>,
+): Session {
   return {
     id,
     templateId: t.id,
     title: t.title,
     startedAt: now,
-    exercises: t.exercises.map(sessionExerciseFromTemplate),
+    exercises: t.exercises.map((e) => sessionExerciseFromTemplate(e, previous)),
   }
 }
 
-export function addExerciseToSession(s: Session, ex: Exercise, rowId: ID, restSec = 90): Session {
+export function addExerciseToSession(
+  s: Session,
+  ex: Exercise,
+  rowId: ID,
+  restSec = 90,
+  previous?: ReadonlyMap<ID, SessionSet[]>,
+): Session {
   const row: SessionExercise = {
     id: rowId,
     exerciseId: ex.id,
     note: '',
     restSec,
     targets: [],
-    sets: [{ kg: null, reps: null, done: false }],
+    sets: [prefillSet(previousSetAt(previous?.get(ex.id), 0), undefined)],
   }
   return { ...s, exercises: [...s.exercises, row] }
 }
@@ -125,11 +151,21 @@ export function updateSessionSet(
   }))
 }
 
-export function addSessionSet(s: Session, exIdx: number): Session {
-  return mapExercise(s, exIdx, (e) => ({
-    ...e,
-    sets: [...e.sets, { kg: null, reps: null, done: false }],
-  }))
+/** Añade una serie copiando kg y reps de la última (o de la sesión anterior si aún no hay ninguna). */
+export function addSessionSet(s: Session, exIdx: number, previous?: ReadonlyMap<ID, SessionSet[]>): Session {
+  return mapExercise(s, exIdx, (e) => {
+    const last = e.sets.at(-1)
+    const prevSet = previousSetAt(previous?.get(e.exerciseId), e.sets.length)
+    return {
+      ...e,
+      sets: [...e.sets, { kg: last?.kg ?? prevSet?.kg ?? null, reps: last?.reps ?? prevSet?.reps ?? null, done: false }],
+    }
+  })
+}
+
+/** Cambia datos del ejercicio dentro de la sesión (descanso, nota) sin tocar la rutina. */
+export function updateSessionExercise(s: Session, exIdx: number, patch: Partial<Pick<SessionExercise, 'restSec' | 'note'>>): Session {
+  return mapExercise(s, exIdx, (e) => ({ ...e, ...patch }))
 }
 
 export function removeSessionSet(s: Session, exIdx: number, setIdx: number): Session {
