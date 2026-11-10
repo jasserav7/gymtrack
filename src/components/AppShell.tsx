@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { InstallBanner } from './InstallBanner'
 import { RestTimerBar } from './RestTimerBar'
+import { UpdateBanner } from './UpdateBanner'
 
 const ICONS: Record<string, ReactNode> = {
   hoy: <path d="M12 3v2m0 14v2M3 12h2m14 0h2M12 8a4 4 0 100 8 4 4 0 000-8z" />,
@@ -74,6 +75,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
+      <UpdateBanner />
       <RestTimerBar navHidden={inSession} />
 
       <nav

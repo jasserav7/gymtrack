@@ -1,5 +1,6 @@
 import type { BmrFormula, DayType, GoalMode, Sex, WeekMap } from '../lib/nutrition'
 import type { SoundStyle } from '../lib/sounds'
+import type { WarmupStep } from '../lib/warmup'
 
 export type ID = string
 /** Día local en formato "YYYY-MM-DD". */
@@ -27,6 +28,8 @@ export interface Settings {
   weekMap: WeekMap
   /** Objetivo de pasos diarios (meta «Entreno + cardio»). Ausente = 10 000. */
   stepsGoal?: number
+  /** Pasos del calentamiento (% del peso de trabajo × reps). Ausente = 60 % × 6 y 80 % × 2; vacío = sin calentamiento. */
+  warmup?: WarmupStep[]
   /** Sonido al terminar el descanso. */
   timerSound: boolean
   /** Cómo suena el aviso de fin de descanso. Ausente = «ding». */
@@ -194,6 +197,8 @@ export interface SessionSet {
   rir?: number
   done: boolean
   completedAt?: number
+  /** Solo en series de calentamiento: el % del peso de trabajo con el que se calculó. */
+  pct?: number
 }
 
 export interface SessionExercise {
@@ -204,6 +209,8 @@ export interface SessionExercise {
   /** Rango objetivo copiado de la plantilla, para sugerir progresión. */
   targets: TemplateSet[]
   sets: SessionSet[]
+  /** Series de calentamiento (antes de las de trabajo). No cuentan en volumen, series, progresión ni rutina. */
+  warmups?: SessionSet[]
 }
 
 export interface Session {

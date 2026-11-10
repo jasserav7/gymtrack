@@ -8,6 +8,7 @@ import type {
   TemplateExercise,
   TemplateSet,
 } from '../data/types'
+import { warmupPlan, type WarmupStep } from './warmup'
 
 /** Incremento sugerido cuando se alcanza el tope del rango de reps. */
 export const WEIGHT_STEP_KG = 2.5
@@ -310,6 +311,38 @@ export function removeSessionSet(s: Session, exIdx: number, setIdx: number): Ses
   return mapExercise(s, exIdx, (e) => ({ ...e, sets: e.sets.filter((_, i) => i !== setIdx) }))
 }
 
+/** Peso de trabajo del ejercicio: el de la primera serie con peso (de ahí salen los % del calentamiento). */
+export function workingKg(e: Pick<SessionExercise, 'sets'>): number | null {
+  return e.sets.find((x) => (x.kg ?? 0) > 0)?.kg ?? null
+}
+
+/** Pone (o recalcula) el calentamiento del ejercicio a partir del peso de trabajo y los pasos del usuario. */
+export function setWarmups(s: Session, exIdx: number, steps: readonly WarmupStep[]): Session {
+  return mapExercise(s, exIdx, (e) => {
+    const plan = warmupPlan(workingKg(e), steps)
+    return {
+      ...e,
+      warmups: plan.length === 0 ? undefined : plan.map((w) => ({ kg: w.kg, reps: w.reps, pct: w.pct, done: false })),
+    }
+  })
+}
+
+export function updateWarmupSet(s: Session, exIdx: number, idx: number, patch: Partial<SessionSet>): Session {
+  return mapExercise(s, exIdx, (e) => ({
+    ...e,
+    warmups: e.warmups?.map((w, i) => (i === idx ? { ...w, ...patch } : w)),
+  }))
+}
+
+export function clearWarmups(s: Session, exIdx: number): Session {
+  return mapExercise(s, exIdx, (e) => ({ ...e, warmups: undefined }))
+}
+
+/** Descanso tras una serie de calentamiento: breve (máx. 60 s) y nunca más que el del ejercicio; 0 = sin descanso. */
+export function warmupRestSec(restSec: number): number {
+  return Math.min(restSec, 60)
+}
+
 export function removeSessionExercise(s: Session, exIdx: number): Session {
   return { ...s, exercises: s.exercises.filter((_, i) => i !== exIdx) }
 }
@@ -340,7 +373,10 @@ export function finalizeSession(s: Session, o: FinalizeOptions): Session {
   const duration = Math.max(0, o.now - s.startedAt)
   const startedAt = o.startedAt ?? s.startedAt
   const exercises = s.exercises
-    .map((e) => ({ ...e, sets: e.sets.filter((x) => x.done && x.reps !== null) }))
+    .map((e) => {
+      const warmups = (e.warmups ?? []).filter((x) => x.done && x.reps !== null)
+      return { ...e, sets: e.sets.filter((x) => x.done && x.reps !== null), warmups: warmups.length > 0 ? warmups : undefined }
+    })
     .filter((e) => e.sets.length > 0)
   const notes = o.notes.trim()
   return {

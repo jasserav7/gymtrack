@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { repos } from '../../hooks/data'
 import type { Settings } from '../../data/types'
 import { NumberField } from '../../components/NumberField'
+import { sanitizeWarmup } from '../../lib/warmup'
 import { Slider } from '../../components/Slider'
 import { NotificationPermission } from './NotificationPermission'
 import { GoalControls } from './GoalControls'
+import { WarmupControls } from './WarmupControls'
 import { playBeep, unlockAudio } from '../../platform/audio'
 import { DEFAULT_SOUND_STYLE, SOUND_STYLE_LABELS, SOUND_STYLES } from '../../lib/sounds'
 import {
@@ -60,7 +62,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
   const canSave = errors.length === 0 && !formulaMissing && (!mustConfirm || confirmed)
 
   const save = async () => {
-    await repos.settings.save({ ...draft, onboarded: true })
+    await repos.settings.save({ ...draft, ...(draft.warmup ? { warmup: sanitizeWarmup(draft.warmup) } : {}), onboarded: true })
     setSaved(true)
     onSaved?.()
   }
@@ -157,6 +159,13 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             hint={`«Entreno + cardio» = factor de Entreno + pasos; «Descanso activo» = factor de Descanso + pasos. Tus pasos suman ≈ ${Math.round(stepsKcal(draft)).toLocaleString('es')} kcal a esos días.`}
             onChange={(stepsGoal) => update({ stepsGoal })}
           />
+        </section>
+
+        <section className="card space-y-3" aria-labelledby="s-warmup">
+          <h2 id="s-warmup" className="font-semibold">
+            Series de calentamiento
+          </h2>
+          <WarmupControls draft={draft} update={update} />
         </section>
 
         <section className="card space-y-3" aria-labelledby="s-factors">

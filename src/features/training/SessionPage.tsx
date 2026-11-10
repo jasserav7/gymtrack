@@ -7,7 +7,7 @@ import { ExerciseThumb } from '../../components/ExerciseThumb'
 import { Modal } from '../../components/Modal'
 import { newId } from '../../data/defaults'
 import type { Exercise, Session, SessionExercise, SessionSet, Template } from '../../data/types'
-import { repos, useActiveSession, useExercises, useSessions } from '../../hooks/data'
+import { repos, useActiveSession, useExercises, useSessions, useSettings } from '../../hooks/data'
 import { useNow } from '../../hooks/useNow'
 import { useNotifyStatus } from '../../hooks/useNotifyStatus'
 import { useWakeLock } from '../../hooks/useWakeLock'
@@ -16,6 +16,7 @@ import { formatClock, startTimer } from '../../lib/timer'
 import {
   addExerciseToSession,
   addSessionSet,
+  clearWarmups,
   formatRepRange,
   formatRestLabel,
   previousByExercise,
@@ -25,10 +26,15 @@ import {
   restOptions,
   sessionDoneCount,
   sessionVolume,
+  setWarmups,
   suggestProgression,
   updateSessionExercise,
   updateSessionSet,
+  updateWarmupSet,
+  warmupRestSec,
+  workingKg,
 } from '../../lib/training'
+import { formatWarmupStep, warmupSteps, type WarmupStep } from '../../lib/warmup'
 import { ExercisePicker } from './ExercisePicker'
 import { SaveWorkout } from './SaveWorkout'
 
@@ -102,6 +108,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
   const [finishedAt, setFinishedAt] = useState<number | null>(null)
   const now = useNow(1000)
   useWakeLock(true)
+  const settings = useSettings()
+  const steps = warmupSteps(settings ?? {})
 
   const byId = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
   const previous = useMemo(() => previousByExercise(sessions), [sessions])
@@ -134,6 +142,23 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
     void repos.settings.get().then((st) => {
       if (st?.timerVibration ?? true) haptic()
     })
+  }
+
+  /** Marca/desmarca una serie de calentamiento: arranca un descanso breve, pero no cuenta para volumen ni series. */
+  const toggleWarmup = (exIdx: number, idx: number) => {
+    const ex = session.exercises[exIdx]
+    const w = ex?.warmups?.[idx]
+    if (!ex || !w) return
+    if (w.done) {
+      commit(updateWarmupSet(session, exIdx, idx, { done: false, completedAt: undefined }))
+      return
+    }
+    if (w.reps === null) return
+    unlockAudio()
+    commit(updateWarmupSet(session, exIdx, idx, { kg: w.kg ?? 0, done: true, completedAt: Date.now() }))
+    const rest = warmupRestSec(ex.restSec)
+    if (rest > 0) void startRest(rest)
+    if (settings?.timerVibration ?? true) haptic()
   }
 
   /** Guarda la sesión ya revisada en la pantalla de confirmación. */
@@ -221,6 +246,11 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           onAddSet={() => commit(addSessionSet(session, exIdx, previous))}
           onRemoveSet={(setIdx) => commit(removeSessionSet(session, exIdx, setIdx))}
           onRemove={() => commit(removeSessionExercise(session, exIdx))}
+          warmupSteps={steps}
+          onAddWarmups={() => commit(setWarmups(session, exIdx, steps))}
+          onClearWarmups={() => commit(clearWarmups(session, exIdx))}
+          onToggleWarmup={(idx) => toggleWarmup(exIdx, idx)}
+          onPatchWarmup={(idx, patch) => commit(updateWarmupSet(session, exIdx, idx, patch))}
         />
       ))}
 
@@ -306,15 +336,39 @@ interface BlockProps {
   onAddSet: () => void
   onRemoveSet: (setIdx: number) => void
   onRemove: () => void
+  warmupSteps: readonly WarmupStep[]
+  onAddWarmups: () => void
+  onClearWarmups: () => void
+  onToggleWarmup: (idx: number) => void
+  onPatchWarmup: (idx: number, patch: Partial<SessionSet>) => void
 }
 
-function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExercise, onAddSet, onRemoveSet, onRemove }: BlockProps) {
+function ExerciseBlock({
+  ex,
+  name,
+  exercise,
+  prev,
+  onToggle,
+  onPatch,
+  onPatchExercise,
+  onAddSet,
+  onRemoveSet,
+  onRemove,
+  warmupSteps: steps,
+  onAddWarmups,
+  onClearWarmups,
+  onToggleWarmup,
+  onPatchWarmup,
+}: BlockProps) {
   const [menu, setMenu] = useState(false)
   const [info, setInfo] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [rirChosen, setRirChosen] = useState(false)
   /** Serie que acaba de marcarse: solo ella hace el "pop" (no las ya hechas al cargar la pantalla). */
   const [popIdx, setPopIdx] = useState<number | null>(null)
+  const [popWarm, setPopWarm] = useState<number | null>(null)
+  const warmups = ex.warmups ?? []
+  const canWarm = steps.length > 0 && (workingKg(ex) ?? 0) > 0
   const showRir = rirChosen || ex.sets.some((s) => s.rir !== undefined)
   const suggestion = suggestProgression(prev, ex.targets)
   const target = ex.targets[0]
@@ -354,6 +408,16 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
           <button type="button" className="btn" onClick={() => setRirChosen((v) => !v)} disabled={ex.sets.some((s) => s.rir !== undefined)}>
             {showRir ? 'Ocultar RIR' : 'Mostrar RIR'}
           </button>
+          {warmups.length > 0 && (
+            <>
+              <button type="button" className="btn" disabled={!canWarm} onClick={onAddWarmups}>
+                Recalcular calentamiento
+              </button>
+              <button type="button" className="btn" onClick={onClearWarmups}>
+                Quitar calentamiento
+              </button>
+            </>
+          )}
           <button type="button" className="btn" disabled={ex.sets.length <= 1} onClick={() => onRemoveSet(ex.sets.length - 1)}>
             Quitar última serie
           </button>
@@ -386,6 +450,20 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
           </svg>
           Nota
         </button>
+        {warmups.length === 0 && steps.length > 0 && (
+          <button
+            type="button"
+            className="btn gap-2 font-medium"
+            disabled={!canWarm}
+            title={canWarm ? steps.map(formatWarmupStep).join(' · ') : 'Escribe primero el peso de la serie de trabajo'}
+            onClick={onAddWarmups}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3c1 3.5 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 .3 1.5 1 2 1.8 2.2C10.6 8 11 5.5 12 3z" />
+            </svg>
+            Calentamiento
+          </button>
+        )}
       </div>
 
       {(noteOpen || ex.note !== '') && (
@@ -427,6 +505,39 @@ function ExerciseBlock({ ex, name, exercise, prev, onToggle, onPatch, onPatchExe
         </div>
 
         <div className="space-y-1.5">
+          {warmups.map((w, i) => (
+            <div key={`w${i}`} role="row" data-done={w.done} className={`set-row grid ${cols} items-center rounded-lg px-1 py-1`}>
+              <span role="cell" className="flex h-11 items-center justify-center rounded-lg bg-zinc-800 font-semibold text-amber-300" title="Serie de calentamiento" aria-label={`Calentamiento ${i + 1}`}>
+                C
+              </span>
+              <span role="cell" className={`${prevCell} truncate text-xs tabular-nums text-zinc-400`}>
+                {w.pct !== undefined ? `${w.pct} %` : '—'}
+              </span>
+              <span role="cell">
+                <CellInput label={`Kg, calentamiento ${i + 1}`} value={w.kg} placeholder="0" className="h-11 text-lg" onChange={(kg) => onPatchWarmup(i, { kg })} />
+              </span>
+              <span role="cell">
+                <CellInput label={`Reps, calentamiento ${i + 1}`} value={w.reps} className="h-11 text-lg" onChange={(reps) => onPatchWarmup(i, { reps })} />
+              </span>
+              {showRir && <span role="cell" aria-hidden="true" />}
+              <span role="cell">
+                <button
+                  type="button"
+                  className={`check-btn ${popWarm === i ? 'is-popping' : ''} flex h-11 w-full cursor-pointer items-center justify-center rounded-lg ${w.done ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'} disabled:cursor-not-allowed disabled:opacity-40`}
+                  aria-label={w.done ? `Desmarcar calentamiento ${i + 1}` : `Marcar calentamiento ${i + 1} como hecho`}
+                  aria-pressed={w.done}
+                  disabled={!w.done && w.reps === null}
+                  onAnimationEnd={() => setPopWarm(null)}
+                  onClick={() => {
+                    if (!w.done) setPopWarm(i)
+                    onToggleWarmup(i)
+                  }}
+                >
+                  <CheckIcon />
+                </button>
+              </span>
+            </div>
+          ))}
           {ex.sets.map((set, i) => {
             const p = previousSetAt(prev, i)
             const canComplete = set.done || set.reps !== null || p?.reps != null

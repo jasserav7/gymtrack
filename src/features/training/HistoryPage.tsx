@@ -149,6 +149,11 @@ function SessionCard({ session, names }: { session: Session; names: Map<string, 
               <div className="text-sm tabular-nums text-zinc-400">
                 {sets.map((s) => `${s.kg ?? 0} kg × ${s.reps}${s.rir !== undefined ? ` (RIR ${s.rir})` : ''}`).join(' · ')}
               </div>
+              {e.warmups && e.warmups.length > 0 && (
+                <div className="text-xs tabular-nums text-zinc-400">
+                  Calentamiento: {e.warmups.map((w) => `${w.kg ?? 0} kg × ${w.reps}`).join(' · ')}
+                </div>
+              )}
             </div>
           )
         })}

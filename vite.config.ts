@@ -11,7 +11,7 @@ export default defineConfig({
     devApi(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'GymTrack',
