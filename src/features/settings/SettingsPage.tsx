@@ -28,7 +28,7 @@ export function OnboardingPage() {
       <p className="mb-4 mt-1 text-zinc-400">
         Cuéntanos tus datos para calcular tus metas. Todo se puede cambiar después en Ajustes.
       </p>
-      <SettingsForm initial={DEFAULT_SETTINGS} mode="onboarding" />
+      <SettingsForm initial={{ ...DEFAULT_SETTINGS, weightKg: NaN, heightCm: NaN, age: NaN }} mode="onboarding" />
     </main>
   )
 }

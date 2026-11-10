@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { InstallBanner } from './InstallBanner'
 import { RestTimerBar } from './RestTimerBar'
 import { UpdateBanner } from './UpdateBanner'
@@ -51,7 +51,13 @@ export function AppShell() {
   return (
     <div className="min-h-dvh md:flex">
       <aside className="vt-sidebar hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
-        <div className="mb-6 text-xl font-bold text-emerald-400">GymTrack</div>
+        <Link
+          to="/"
+          viewTransition
+          className="mb-6 -mx-1 block rounded-lg px-1 text-xl font-bold text-emerald-400 transition-colors duration-200 hover:text-emerald-300"
+        >
+          GymTrack
+        </Link>
         <nav aria-label="Principal" className="flex flex-col gap-1">
           {LINKS.map((l) => (
             <NavLink

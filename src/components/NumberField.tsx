@@ -13,18 +13,22 @@ interface Props {
 
 /** Campo numérico que acepta coma o punto decimal y no pelea con el usuario mientras escribe. */
 export function NumberField({ id, label, value, onChange, min, max, suffix, hint }: Props) {
-  const [text, setText] = useState(String(value))
+  // NaN = campo vacío (sin valor inicial, ej. el registro).
+  const show = (v: number) => (Number.isNaN(v) ? '' : String(v))
+  const [text, setText] = useState(show(value))
   const [prevValue, setPrevValue] = useState(value)
 
   // Si el valor cambia desde fuera (ej. otro control), se refleja en el texto sin usar un efecto.
-  if (value !== prevValue) {
+  if (!Object.is(value, prevValue)) {
     setPrevValue(value)
-    if (parse(text) !== value) setText(String(value))
+    if (parse(text) !== value) setText(show(value))
   }
 
   const parsed = parse(text)
   const invalid =
-    parsed === null || (min !== undefined && parsed < min) || (max !== undefined && parsed > max)
+    parsed === null
+      ? !(text.trim() === '' && Number.isNaN(value))
+      : (min !== undefined && parsed < min) || (max !== undefined && parsed > max)
 
   return (
     <div>
@@ -45,7 +49,7 @@ export function NumberField({ id, label, value, onChange, min, max, suffix, hint
             if (n !== null) onChange(n)
           }}
           onBlur={() => {
-            if (parse(text) === null) setText(String(value))
+            if (parse(text) === null) setText(show(value))
           }}
         />
         {suffix && (

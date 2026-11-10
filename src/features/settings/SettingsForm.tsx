@@ -55,11 +55,14 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
     setSaved(false)
   }
 
-  const errors = inputErrors(draft)
+  // En el registro peso, estatura, edad y sexo empiezan vacíos: hay que rellenarlos para ver las metas y guardar.
+  const [sexChosen, setSexChosen] = useState(mode === 'settings')
+  const incomplete = Number.isNaN(draft.weightKg) || Number.isNaN(draft.heightCm) || Number.isNaN(draft.age) || !sexChosen
+  const errors = incomplete ? [] : inputErrors(draft)
   const formulaMissing = resolveFormula(draft) === null
-  const warnings = errors.length === 0 ? validateProfile(draft) : []
+  const warnings = !incomplete && errors.length === 0 ? validateProfile(draft) : []
   const mustConfirm = needsConfirmation(warnings) && !formulaMissing
-  const canSave = errors.length === 0 && !formulaMissing && (!mustConfirm || confirmed)
+  const canSave = !incomplete && errors.length === 0 && !formulaMissing && (!mustConfirm || confirmed)
 
   const save = async () => {
     await repos.settings.save({ ...draft, ...(draft.warmup ? { warmup: sanitizeWarmup(draft.warmup) } : {}), onboarded: true })
@@ -89,7 +92,20 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
               <label htmlFor="sex" className="label">
                 Sexo
               </label>
-              <select id="sex" className="input" value={draft.sex} onChange={(e) => update({ sex: e.target.value as Sex })}>
+              <select
+                id="sex"
+                className="input"
+                value={sexChosen ? draft.sex : ''}
+                onChange={(e) => {
+                  setSexChosen(true)
+                  update({ sex: e.target.value as Sex })
+                }}
+              >
+                {!sexChosen && (
+                  <option value="" disabled>
+                    Elegir…
+                  </option>
+                )}
                 <option value="male">Hombre</option>
                 <option value="female">Mujer</option>
                 <option value="other">Otro / prefiero no decir</option>
@@ -125,7 +141,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <div>
             <label htmlFor="protein" className="label">
               Proteína: <span className="tabular-nums text-emerald-400">{draft.proteinPerKg.toFixed(2)} g/kg</span>{' '}
-              <span className="text-zinc-400">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>
+              {!incomplete && <span className="text-zinc-400">({Math.round(draft.proteinPerKg * draft.weightKg)} g)</span>}
             </label>
             <Slider id="protein" min={LIMITS.proteinPerKg.min} max={LIMITS.proteinPerKg.max} step={0.05} value={draft.proteinPerKg} onChange={(proteinPerKg) => update({ proteinPerKg })} />
             <p className="text-xs text-zinc-400">
@@ -156,7 +172,7 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
             value={draft.stepsGoal ?? DEFAULT_STEPS_GOAL}
             min={STEPS_LIMITS.min}
             max={STEPS_LIMITS.max}
-            hint={`«Entreno + cardio» = factor de Entreno + pasos; «Descanso activo» = factor de Descanso + pasos. Tus pasos suman ≈ ${Math.round(stepsKcal(draft)).toLocaleString('es')} kcal a esos días.`}
+            hint={`«Entreno + cardio» = factor de Entreno + pasos; «Descanso activo» = factor de Descanso + pasos. ${incomplete ? '' : ` Tus pasos suman ≈ ${Math.round(stepsKcal(draft)).toLocaleString('es')} kcal a esos días.`}`}
             onChange={(stepsGoal) => update({ stepsGoal })}
           />
         </section>
@@ -286,7 +302,11 @@ export function SettingsForm({ initial, mode, onSaved }: Props) {
           <h2 id="s-preview" className="mb-2 font-semibold">
             Tus metas
           </h2>
-          <MacroPreview profile={draft} />
+          {incomplete ? (
+            <p className="text-sm text-zinc-400">Completa peso, estatura, edad y sexo para ver tus metas.</p>
+          ) : (
+            <MacroPreview profile={draft} />
+          )}
         </section>
 
         {(errors.length > 0 || warnings.length > 0) && (

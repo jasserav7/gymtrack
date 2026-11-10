@@ -27,7 +27,8 @@ export function GoalControls({ draft, update }: Props) {
   const range = GOAL_RANGE[plan.goal]
   const info = GOAL_INFO[plan.goal]
   const hasAmount = plan.goal !== 'maintain'
-  const preview = resolveFormula(draft) === null ? null : macrosForDay(draft, 'entreno')
+  const hasBody = [draft.weightKg, draft.heightCm, draft.age].every(Number.isFinite)
+  const preview = !hasBody || resolveFormula(draft) === null ? null : macrosForDay(draft, 'entreno')
   const weekly = weeklyChangeKg(plan.delta)
 
   const chooseGoal = (goal: GoalMode) => {
@@ -86,7 +87,7 @@ export function GoalControls({ draft, update }: Props) {
             </p>
           </>
         ) : (
-          <p className="text-zinc-400">Elige la fórmula de BMR para ver tus kcal.</p>
+          <p className="text-zinc-400">{hasBody ? 'Elige la fórmula de BMR para ver tus kcal.' : 'Completa tus datos para ver tus kcal.'}</p>
         )}
       </div>
     </div>
