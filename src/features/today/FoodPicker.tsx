@@ -11,6 +11,8 @@ interface Props {
   foods: Food[] | undefined
   onPickSaved: (food: Food) => void
   onPickSuggestion: (suggestion: FoodSuggestion) => void
+  /** El alimento no está en ninguna base: se escribe con los valores de la etiqueta. */
+  onManual: (name: string) => void
 }
 
 type OffState = { query: string; status: 'loading' | 'done' | 'error'; results: FoodSuggestion[]; usda: FoodSuggestion[]; error?: string }
@@ -24,7 +26,7 @@ const fmt = (m: FoodSuggestion['per100']) => `${m.kcal} kcal · P ${m.protein} �
  * Sugerencias bajo el campo de nombre: tus alimentos guardados, la base de alimentos genéricos (sin conexión)
  * y, solo si lo pides, productos envasados de Open Food Facts.
  */
-export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion }: Props) {
+export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion, onManual }: Props) {
   const q = query.trim()
   const [off, setOff] = useState<OffState | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -163,6 +165,14 @@ export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion }: Prop
               )}
             </Group>
           )}
+        </div>
+      )}
+      {q.length >= 2 && (
+        <div className="border-t border-zinc-800 pt-2">
+          <button type="button" className="btn btn-ghost w-full justify-start text-left" onClick={() => onManual(q)}>
+            ¿No lo encuentras? Escribe «{q}» con los valores de la etiqueta
+          </button>
+          <p className="px-2 text-xs text-zinc-400">Para marcas y platos locales. Marca «Guardar como alimento» y la próxima vez saldrá en tus alimentos.</p>
         </div>
       )}
     </div>

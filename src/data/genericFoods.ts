@@ -161,6 +161,26 @@ const ROWS: readonly Row[] = [
   ['Barra de proteína (aprox.)', 370, 33, 35, 10, 60, '1 barra', 'barrita suplemento snack'],
   ['Pre-entreno (sin calorías)', 0, 0, 0, 0, 10, '1 scoop', 'preentreno suplemento'],
 
+  // --- Colombia y el Caribe (aproximados: varían mucho según la receta y el tamaño; si tienes la etiqueta, usa la etiqueta) ---
+  ['Arepa de huevo (frita)', 270, 7, 27, 15, 110, '1 arepa', 'arepa huevo costeña costena empanada de huevo frito'],
+  ['Arepa de maíz (asada)', 190, 4, 38, 2, 80, '1 arepa', 'arepa blanca'],
+  ['Arepa con queso', 260, 9, 30, 11, 100, '1 arepa', 'arepa queso'],
+  ['Carimañola (frita)', 260, 8, 27, 13, 100, '1 carimañola', 'carimanola yuca carne frito'],
+  ['Empanada de carne (frita)', 290, 8, 28, 16, 90, '1 empanada', 'empanada colombiana frito'],
+  ['Patacón (plátano verde frito)', 240, 1.8, 38, 10, 80, '1 patacón', 'patacon tostón toston platano verde frito'],
+  ['Plátano maduro frito', 230, 1.3, 38, 9, 80, '3 tajadas', 'platano maduro tajadas frito'],
+  ['Yuca frita', 280, 1.5, 40, 13, 100, '1 porción', 'yuca frito'],
+  ['Bollo limpio (de maíz)', 190, 3.5, 40, 1.5, 150, '1 bollo', 'bollo costeño costeno mazorca'],
+  ['Enyucado', 300, 5, 42, 12, 100, '1 trozo', 'enyucado yuca coco queso'],
+  ['Arroz con coco', 180, 3, 30, 5, 150, '1 porción', 'arroz de coco titoté titote'],
+  ['Queso costeño', 300, 19, 2, 24, 30, '1 trozo', 'queso salado costeno'],
+  ['Suero costeño (aprox., revisa la etiqueta)', 190, 3, 4, 18, 30, '1 cucharada', 'suero costeno crema agria colechera klarens alqueria'],
+  ['Kumis', 65, 3, 7, 2.5, 200, '1 vaso', 'kumis alqueria klarens yogurt'],
+  ['Arequipe', 315, 7, 55, 7, 20, '1 cucharada', 'dulce de leche'],
+  ['Chicharrón de cerdo', 545, 61, 0, 31, 30, '1 porción', 'chicharron'],
+  ['Butifarra soledeña', 300, 14, 3, 26, 50, '1 butifarra', 'butifarra soledeña soledena'],
+  ['Mojarra frita', 210, 22, 3, 12, 250, '1 mojarra', 'pescado frito tilapia'],
+
   // --- Comida preparada ---
   ['Pizza de queso', 266, 11.4, 33.3, 9.7, 107, '1 porción'],
 ]

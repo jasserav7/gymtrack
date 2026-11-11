@@ -190,7 +190,14 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
               </div>
             )}
             {!editing && !picked && !scanning && (
-              <FoodPicker query={name} foods={foods} onPickSaved={pickFood} onPickSuggestion={pickSuggestion} />
+              <FoodPicker query={name} foods={foods} onPickSaved={pickFood} onPickSuggestion={pickSuggestion}
+                onManual={(n) => {
+                  setName(n)
+                  setFoodId(undefined)
+                  setPicked(true)
+                  setNote('Escribe los valores que dice la etiqueta o la tabla nutricional del producto.')
+                }}
+              />
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">

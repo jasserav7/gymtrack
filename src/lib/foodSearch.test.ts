@@ -109,3 +109,19 @@ describe('parseOffProducts', () => {
     expect(parseOffProducts({ products: 'x' })).toEqual([])
   })
 })
+
+describe('alimentos de Colombia y suplementos', () => {
+  const first = (q: string) => searchGeneric(q, 3).map((f) => f.name)
+  it('encuentra los fritos y lácteos de la costa', () => {
+    expect(first('arepa de huevo')[0]).toBe('Arepa de huevo (frita)')
+    expect(first('carimañola')[0]).toBe('Carimañola (frita)')
+    expect(first('patacon')[0]).toMatch(/Patacón/)
+    expect(first('suero colechera')[0]).toMatch(/Suero costeño/)
+    expect(first('klarens').length).toBeGreaterThan(0)
+  })
+  it('«suero» encuentra tanto el suero costeño como la whey', () => {
+    const names = searchGeneric('suero', 8).map((f) => f.name).join('|')
+    expect(names).toMatch(/Suero costeño/)
+    expect(names).toMatch(/whey/i)
+  })
+})
