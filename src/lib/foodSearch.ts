@@ -6,7 +6,7 @@ export interface FoodSuggestion {
   id: string
   name: string
   brand?: string
-  source: 'generic' | 'off'
+  source: 'generic' | 'off' | 'usda'
   per100: MacroValues
   portion?: { grams: number; label: string }
 }

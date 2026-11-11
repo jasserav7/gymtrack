@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Food } from '../../data/types'
 import { searchOpenFoodFacts } from '../../data/openFoodFacts'
+import { searchUsda } from '../../data/usda'
 import { normalize, searchGeneric, type FoodSuggestion } from '../../lib/foodSearch'
 import { repos } from '../../hooks/data'
 
@@ -12,10 +13,10 @@ interface Props {
   onPickSuggestion: (suggestion: FoodSuggestion) => void
 }
 
-type OffState = { query: string; status: 'loading' | 'done' | 'error'; results: FoodSuggestion[]; error?: string }
+type OffState = { query: string; status: 'loading' | 'done' | 'error'; results: FoodSuggestion[]; usda: FoodSuggestion[]; error?: string }
 
 /** Evita repetir búsquedas iguales (la API limita ~10 por minuto). */
-const offCache = new Map<string, FoodSuggestion[]>()
+const offCache = new Map<string, { off: FoodSuggestion[]; usda: FoodSuggestion[] }>()
 
 const fmt = (m: FoodSuggestion['per100']) => `${m.kcal} kcal · P ${m.protein} · C ${m.carbs} · G ${m.fat}`
 
@@ -52,22 +53,24 @@ export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion }: Prop
     controller.current?.abort()
     const cached = offCache.get(q.toLowerCase())
     if (cached) {
-      setOff({ query: q, status: 'done', results: cached })
+      setOff({ query: q, status: 'done', results: cached.off, usda: cached.usda })
       return
     }
     const c = new AbortController()
     controller.current = c
-    setOff({ query: q, status: 'loading', results: [] })
+    setOff({ query: q, status: 'loading', results: [], usda: [] })
     try {
-      const results = await searchOpenFoodFacts(q, c.signal)
-      offCache.set(q.toLowerCase(), results)
-      if (!c.signal.aborted) setOff({ query: q, status: 'done', results })
+      // USDA es un extra: si falla o no está disponible, se muestra solo Open Food Facts.
+      const [results, usda] = await Promise.all([searchOpenFoodFacts(q, c.signal), searchUsda(q, c.signal).catch(() => [])])
+      offCache.set(q.toLowerCase(), { off: results, usda })
+      if (!c.signal.aborted) setOff({ query: q, status: 'done', results, usda })
     } catch {
       if (c.signal.aborted && controller.current !== c) return
       setOff({
         query: q,
         status: 'error',
         results: [],
+        usda: [],
         error: navigator.onLine
           ? 'No se pudo consultar Open Food Facts. Inténtalo de nuevo en un momento.'
           : 'Sin conexión: la búsqueda de productos envasados necesita internet.',
@@ -124,14 +127,14 @@ export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion }: Prop
           {!offNow && (
             <>
               <button type="button" className="btn w-full" onClick={() => void searchOff()}>
-                Buscar «{q}» en productos envasados
+                Buscar «{q}» en más bases de datos
               </button>
-              <p className="px-1 text-xs text-zinc-400">Usa Open Food Facts (necesita internet). Se enviará tu búsqueda a ese servicio.</p>
+              <p className="px-1 text-xs text-zinc-400">Busca productos envasados (Open Food Facts) y alimentos genéricos (USDA). Necesita internet y se enviará tu búsqueda a esos servicios.</p>
             </>
           )}
           {offNow?.status === 'loading' && (
             <p role="status" className="px-2 text-sm text-zinc-400">
-              Buscando en Open Food Facts…
+              Buscando en Open Food Facts y USDA…
             </p>
           )}
           {offNow?.status === 'error' && (
@@ -143,6 +146,13 @@ export function FoodPicker({ query, foods, onPickSaved, onPickSuggestion }: Prop
                 Reintentar
               </button>
             </div>
+          )}
+          {offNow?.status === 'done' && offNow.usda.length > 0 && (
+            <Group title="Alimentos genéricos (USDA)" caption="Por 100 g. Valores de laboratorio; los nombres están en inglés.">
+              {offNow.usda.slice(0, 8).map((s) => (
+                <SuggestionRow key={s.id} s={s} onPick={onPickSuggestion} />
+              ))}
+            </Group>
           )}
           {offNow?.status === 'done' && (
             <Group title="Productos envasados (Open Food Facts)" caption="Por 100 g. Datos aportados por la comunidad: pueden tener errores.">

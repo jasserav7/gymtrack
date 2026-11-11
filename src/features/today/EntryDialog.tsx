@@ -6,6 +6,7 @@ import { NumberField } from '../../components/NumberField'
 import { useFoods, repos } from '../../hooks/data'
 import type { FoodSuggestion } from '../../lib/foodSearch'
 import { MEAL_LABELS, scaleMacros, type MacroValues } from '../../lib/meals'
+import { BarcodeScanner } from './BarcodeScanner'
 import { FoodPicker } from './FoodPicker'
 
 interface Props {
@@ -20,6 +21,8 @@ interface Base {
   amount: number
   macros: MacroValues
 }
+
+const SOURCE_LABEL = { generic: 'base de alimentos (aproximado)', off: 'Open Food Facts', usda: 'USDA FoodData Central' } as const
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
@@ -45,6 +48,7 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
   const [picked, setPicked] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [portion, setPortion] = useState<{ grams: number; label: string } | null>(null)
+  const [scanning, setScanning] = useState(false)
 
   const pickFood = (f: Food) => {
     const m = { kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }
@@ -71,9 +75,10 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
     setFoodId(undefined)
     setSaveAsFood(false)
     setPicked(true)
+    setScanning(false)
     setPortion(sg.portion ?? null)
     setNote(
-      `Valores por 100 g: ${sg.per100.kcal} kcal · P ${sg.per100.protein} · C ${sg.per100.carbs} · G ${sg.per100.fat}. Fuente: ${sg.source === 'generic' ? 'base de alimentos (aproximado)' : 'Open Food Facts'}.`,
+      `Valores por 100 g: ${sg.per100.kcal} kcal · P ${sg.per100.protein} · C ${sg.per100.carbs} · G ${sg.per100.fat}. Fuente: ${SOURCE_LABEL[sg.source]}.`,
     )
   }
 
@@ -164,7 +169,27 @@ export function EntryDialog({ date, category, entry, onClose }: Props) {
               autoComplete="off"
               autoFocus
             />
-            {!editing && !picked && (
+            {!editing && !scanning && (
+              <button type="button" className="btn mt-2 w-full" onClick={() => setScanning(true)}>
+                Escanear código de barras
+              </button>
+            )}
+            {!editing && scanning && (
+              <div className="mt-2">
+                <BarcodeScanner
+                  onFound={pickSuggestion}
+                  onCancel={() => setScanning(false)}
+                  onManual={(n) => {
+                    if (n) setName(n)
+                    setFoodId(undefined)
+                    setScanning(false)
+                    setPicked(true)
+                    setNote('Escribe los valores que dice la etiqueta del producto.')
+                  }}
+                />
+              </div>
+            )}
+            {!editing && !picked && !scanning && (
               <FoodPicker query={name} foods={foods} onPickSaved={pickFood} onPickSuggestion={pickSuggestion} />
             )}
           </div>

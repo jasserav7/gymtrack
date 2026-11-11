@@ -149,7 +149,17 @@ const ROWS: readonly Row[] = [
   ['Cerveza', 43, 0.5, 3.6, 0, 355, '1 lata'],
   ['Vino tinto', 85, 0.1, 2.6, 0, 150, '1 copa'],
   ['Café negro (sin azúcar)', 1, 0.1, 0, 0, 240, '1 taza', 'cafe'],
-  ['Proteína whey en polvo (aprox.)', 400, 80, 8, 6, 30, '1 scoop', 'suplemento batido'],
+  ['Proteína whey en polvo (aprox.)', 400, 80, 8, 6, 30, '1 scoop', 'suplemento batido suero whey'],
+
+  // --- Suplementos y fitness ---
+  ['Suero de leche aislado (whey isolate)', 370, 90, 2, 1, 30, '1 scoop', 'suero whey proteina suplemento batido isolate'],
+  ['Caseína en polvo', 360, 78, 6, 2, 33, '1 scoop', 'caseina proteina suplemento'],
+  ['Proteína vegetal en polvo', 380, 75, 8, 6, 30, '1 scoop', 'proteina soya arveja suplemento'],
+  ['Creatina monohidrato', 0, 0, 0, 0, 5, '1 cucharadita', 'suplemento'],
+  ['BCAA / aminoácidos en polvo', 0, 0, 0, 0, 7, '1 scoop', 'suplemento'],
+  ['Ganador de masa (mass gainer)', 380, 20, 70, 4, 100, '1 porción', 'gainer suplemento batido'],
+  ['Barra de proteína (aprox.)', 370, 33, 35, 10, 60, '1 barra', 'barrita suplemento snack'],
+  ['Pre-entreno (sin calorías)', 0, 0, 0, 0, 10, '1 scoop', 'preentreno suplemento'],
 
   // --- Comida preparada ---
   ['Pizza de queso', 266, 11.4, 33.3, 9.7, 107, '1 porción'],
