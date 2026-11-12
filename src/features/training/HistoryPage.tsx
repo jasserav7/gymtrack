@@ -7,6 +7,7 @@ import { repos, useExercises, useSessions } from '../../hooks/data'
 import { formatDateLong } from '../../lib/dates'
 import { exerciseHistory, exercisesWithHistory } from '../../lib/history'
 import { localDateKey } from '../../lib/nutrition'
+import { exerciseRecords, formatRecord, RECORD_LABELS, recordList } from '../../lib/records'
 import { doneSets, sessionDoneCount, sessionVolume } from '../../lib/training'
 
 type Metric = 'e1rm' | 'volume'
@@ -59,6 +60,7 @@ function ExerciseProgress({ sessions, names }: { sessions: Session[]; names: Map
   const [metric, setMetric] = useState<Metric>('e1rm')
   const exerciseId = options.some((o) => o.id === chosen) ? chosen : (options[0]?.id ?? '')
   const points = useMemo(() => exerciseHistory(sessions, exerciseId), [sessions, exerciseId])
+  const records = useMemo(() => recordList(exerciseRecords(sessions, exerciseId)), [sessions, exerciseId])
 
   if (options.length === 0) return null
 
@@ -105,6 +107,23 @@ function ExerciseProgress({ sessions, names }: { sessions: Session[]; names: Map
           },
         ]}
       />
+
+      {records.length > 0 && (
+        <div className="rounded-lg bg-zinc-950 p-3" aria-label="Récords personales">
+          <h3 className="mb-1 text-sm font-semibold text-amber-300">🏆 Récords personales</h3>
+          <dl className="space-y-1 text-sm">
+            {records.map((r) => (
+              <div key={r.kind} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <dt className="text-zinc-300">{RECORD_LABELS[r.kind]}</dt>
+                <dd className="tabular-nums">
+                  <span className="font-semibold">{formatRecord(r.kind, r.value, r.kg, r.reps)}</span>
+                  <span className="text-zinc-400"> · {formatDateLong(localDateKey(new Date(r.startedAt)))}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       {last && first && points.length > 1 && (
         <p className="text-sm text-zinc-400">

@@ -7,6 +7,7 @@ import { addDays, formatDateLong, parseDateKey, todayKey } from '../../lib/dates
 import { MEAL_CATEGORIES, sumMacros } from '../../lib/meals'
 import { DEFAULT_STEPS_GOAL, DAY_TYPES, DAY_TYPE_LABELS, dayTypeForDate, macrosForDay, type DayType } from '../../lib/nutrition'
 import { useUi } from '../../store/ui'
+import { CopyMealsDialog } from './CopyMealsDialog'
 import { EntryDialog } from './EntryDialog'
 import { MealSection } from './MealSection'
 
@@ -26,6 +27,7 @@ export function TodayPage() {
   const meals = useMeals(date)
   const override = useDayOverride(date)
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [copying, setCopying] = useState(false)
 
   if (!settings || meals === undefined || override === undefined) return null
 
@@ -91,6 +93,10 @@ export function TodayPage() {
         </div>
       </section>
 
+      <button type="button" className="btn w-full" onClick={() => setCopying(true)}>
+        Copiar comidas de otro día
+      </button>
+
       {MEAL_CATEGORIES.map((category) => (
         <MealSection
           key={category}
@@ -100,6 +106,8 @@ export function TodayPage() {
           onEdit={(entry) => setDialog({ category, entry })}
         />
       ))}
+
+      {copying && <CopyMealsDialog targetDate={date} onClose={() => setCopying(false)} />}
 
       {dialog && (
         <EntryDialog

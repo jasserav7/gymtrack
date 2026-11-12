@@ -38,6 +38,11 @@ export async function deleteSession(db: Db, token: string | undefined): Promise<
   if (token) await db.query(`DELETE FROM sessions WHERE token_hash = $1`, [sha256(token)])
 }
 
+/** Cierra todas las sesiones de la cuenta salvo la actual (por ejemplo tras cambiar la contraseña). */
+export async function deleteOtherSessions(db: Db, userId: string, currentToken: string | undefined): Promise<void> {
+  await db.query(`DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, [userId, currentToken ? sha256(currentToken) : ''])
+}
+
 export function readCookie(request: Request, name: string): string | undefined {
   const header = request.headers.get('cookie')
   if (!header) return undefined

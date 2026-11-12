@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../auth/AuthContext'
-import { resendVerification } from '../../auth/authApi'
+import { changePassword, resendVerification } from '../../auth/authApi'
 import { Modal } from '../../components/Modal'
 import { repos } from '../../hooks/data'
 import { useSync } from '../../sync/SyncContext'
@@ -13,7 +13,7 @@ function ago(ms: number): string {
   return `hace ${Math.round(s / 3600)} h`
 }
 
-type Dialog = { kind: 'logout'; unsynced: boolean; active: boolean } | { kind: 'delete' } | null
+type Dialog = { kind: 'logout'; unsynced: boolean; active: boolean } | { kind: 'delete' } | { kind: 'password' } | null
 
 /** Cuenta con la que se inició sesión, estado de la sincronización, cierre de sesión y eliminación de la cuenta. */
 export function AccountSection() {
@@ -90,6 +90,9 @@ export function AccountSection() {
         <button type="button" className="btn" disabled={busy} onClick={() => void logOut()}>
           {busy ? 'Guardando y cerrando…' : 'Cerrar sesión'}
         </button>
+        <button type="button" className="btn" onClick={() => setDialog({ kind: 'password' })}>
+          Cambiar contraseña
+        </button>
         <button type="button" className="btn btn-ghost text-red-300" onClick={() => setDialog({ kind: 'delete' })}>
           Eliminar cuenta
         </button>
@@ -121,6 +124,7 @@ export function AccountSection() {
         </Modal>
       )}
 
+      {dialog?.kind === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'delete' && <DeleteAccountDialog email={user.email} onClose={() => setDialog(null)} />}
     </section>
   )
@@ -178,6 +182,90 @@ function DeleteAccountDialog({ email, onClose }: { email: string; onClose: () =>
           </button>
           <button type="submit" className="btn btn-danger" disabled={busy || password.length === 0}>
             {busy ? 'Eliminando…' : 'Eliminar mi cuenta'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const MIN_PASSWORD = 10
+
+function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [show, setShow] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (current.length === 0) return setError('Escribe tu contraseña actual.')
+    if (next.length < MIN_PASSWORD) return setError(`La contraseña nueva debe tener al menos ${MIN_PASSWORD} caracteres.`)
+    setBusy(true)
+    setError(null)
+    const r = await changePassword(current, next)
+    setBusy(false)
+    if (r.ok) setDone(true)
+    else setError(r.error)
+  }
+
+  if (done) {
+    return (
+      <Modal title="Contraseña cambiada" onClose={onClose}>
+        <div className="space-y-4">
+          <p className="text-sm text-zinc-300">Listo. Por seguridad cerramos la sesión de tu cuenta en los demás dispositivos; esta sigue abierta.</p>
+          <button type="button" className="btn btn-primary w-full" onClick={onClose}>
+            Entendido
+          </button>
+        </div>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal title="Cambiar contraseña" onClose={onClose}>
+      <form className="space-y-4" onSubmit={(e) => void submit(e)} noValidate>
+        <div>
+          <label htmlFor="pw-current" className="label">
+            Contraseña actual
+          </label>
+          <input id="pw-current" type={show ? 'text' : 'password'} className="input" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="pw-next" className="label">
+            Contraseña nueva
+          </label>
+          <input
+            id="pw-next"
+            type={show ? 'text' : 'password'}
+            className="input"
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            aria-describedby="pw-hint"
+          />
+          <p id="pw-hint" className="mt-1 text-xs text-zinc-400">
+            Mínimo {MIN_PASSWORD} caracteres.
+          </p>
+        </div>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input type="checkbox" className="size-5 accent-emerald-500" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          Mostrar contraseñas
+        </label>
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Guardando…' : 'Cambiar'}
           </button>
         </div>
       </form>

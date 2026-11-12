@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Session, Template } from '../../data/types'
-import { useExercises, useTemplate } from '../../hooks/data'
+import { useExercises, useSessions, useTemplate } from '../../hooks/data'
+import { formatRecord, formatRecordValue, newRecords, RECORD_LABELS } from '../../lib/records'
 import { formatClock } from '../../lib/timer'
 import { fromDatetimeLocal, toDatetimeLocal } from '../../lib/dates'
 import { finalizeSession, routineUpdate, sessionDoneCount, sessionVolume, unfinishedSetCount } from '../../lib/training'
@@ -25,6 +26,7 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
   const [updateRoutine, setUpdateRoutine] = useState(false)
   const template = useTemplate(session.templateId)
   const exercises = useExercises()
+  const history = useSessions()
 
   const duration = Math.max(0, endedAt - session.startedAt)
   const startMs = fromDatetimeLocal(start)
@@ -40,6 +42,10 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
   const proposal = template && done > 0 ? routineUpdate(template, session) : null
   const hasChanges = proposal !== null && proposal.changes.length > 0
   const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
+  // Marcas que este entrenamiento le gana al historial (la primera vez que se hace un ejercicio no cuenta).
+  const records = done > 0 && history ? newRecords(history, preview) : []
+  const recordsByExercise = new Map<string, typeof records>()
+  for (const r of records) recordsByExercise.set(r.exerciseId, [...(recordsByExercise.get(r.exerciseId) ?? []), r])
 
   const save = () =>
     onSave(
@@ -103,6 +109,29 @@ export function SaveWorkout({ session, endedAt, onBack, onSave, onDiscard }: Pro
         <Stat label="Volumen" value={`${volume.toLocaleString('es-419')} kg`} />
         <Stat label="Series" value={String(done)} />
       </section>
+
+      {records.length > 0 && (
+        <section aria-label="Récords nuevos" className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-950/20 p-4">
+          <h2 className="font-semibold text-amber-300">
+            🏆 {recordsByExercise.size === 1 ? 'Récord nuevo' : `Récords nuevos en ${recordsByExercise.size} ejercicios`}
+          </h2>
+          <ul className="space-y-2">
+            {[...recordsByExercise].map(([exerciseId, list]) => (
+              <li key={exerciseId}>
+                <div className="font-medium">{names.get(exerciseId) ?? 'Ejercicio'}</div>
+                <ul className="text-sm text-zinc-300">
+                  {list.map((r) => (
+                    <li key={r.kind}>
+                      {RECORD_LABELS[r.kind]}: <span className="font-semibold text-amber-200">{formatRecord(r.kind, r.value, r.kg, r.reps)}</span>
+                      <span className="text-zinc-400"> (antes {formatRecordValue(r.kind, r.before)})</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {done === 0 && (
         <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">

@@ -1,4 +1,4 @@
-import type { MealCategory } from '../data/types'
+import type { DateKey, MealCategory, MealEntry } from '../data/types'
 
 export interface MacroValues {
   kcal: number
@@ -59,4 +59,27 @@ export function remaining(target: MacroValues, consumed: MacroValues): MacroValu
 export function progressRatio(consumed: number, target: number): number {
   if (target <= 0) return 0
   return Math.min(1, Math.max(0, consumed / target))
+}
+
+/**
+ * Copia entradas de comida a otro día (misma categoría y mismos valores; ids nuevos).
+ * `createdAt` crece con el orden original para que dentro de cada comida se vean igual que en el día de origen.
+ */
+export function copyEntries(entries: readonly MealEntry[], targetDate: DateKey, now: number, makeId: () => string): MealEntry[] {
+  return [...entries]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map((e, i) => ({
+      id: makeId(),
+      date: targetDate,
+      category: e.category,
+      foodId: e.foodId,
+      name: e.name,
+      amount: e.amount,
+      unit: e.unit,
+      kcal: e.kcal,
+      protein: e.protein,
+      carbs: e.carbs,
+      fat: e.fat,
+      createdAt: now + i,
+    }))
 }

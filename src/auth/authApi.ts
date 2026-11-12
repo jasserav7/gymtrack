@@ -78,3 +78,7 @@ export const resetPassword = (token: string, password: string) =>
 export const verifyEmail = (token: string) => simple('/api/auth/verify', { token }, 'No se pudo verificar el correo. Inténtalo de nuevo.')
 
 export const resendVerification = () => simple('/api/auth/resend-verification', {}, 'No se pudo enviar el correo. Inténtalo de nuevo.')
+
+/** Cambia la contraseña de la sesión actual (exige la actual; cierra las demás sesiones). */
+export const changePassword = (current: string, next: string) =>
+  simple('/api/auth/change-password', { current, next }, 'No se pudo cambiar la contraseña. Inténtalo de nuevo.')

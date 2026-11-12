@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { progressRatio, remaining, scaleMacros, sumMacros } from './meals'
+import type { MealEntry } from '../data/types'
+import { copyEntries, progressRatio, remaining, scaleMacros, sumMacros } from './meals'
 
 describe('meals', () => {
   it('sumMacros suma y redondea', () => {
@@ -31,5 +32,29 @@ describe('meals', () => {
     expect(progressRatio(50, 100)).toBe(0.5)
     expect(progressRatio(150, 100)).toBe(1)
     expect(progressRatio(10, 0)).toBe(0)
+  })
+})
+
+describe('copyEntries', () => {
+  const entry = (id: string, category: MealEntry['category'], createdAt: number): MealEntry => ({
+    id, date: '2026-11-10', category, foodId: 'f1', name: `Comida ${id}`, amount: 150, unit: 'g', kcal: 200, protein: 20, carbs: 10, fat: 5, createdAt,
+  })
+
+  it('copia al día destino con ids nuevos, misma categoría y valores, y conserva el orden', () => {
+    let n = 0
+    const out = copyEntries([entry('b', 'cena', 20), entry('a', 'desayuno', 10)], '2026-11-11', 1000, () => `nuevo-${++n}`)
+    expect(out.map((e) => e.name)).toEqual(['Comida a', 'Comida b'])
+    expect(out.map((e) => e.id)).toEqual(['nuevo-1', 'nuevo-2'])
+    expect(out.every((e) => e.date === '2026-11-11')).toBe(true)
+    expect(out.map((e) => e.category)).toEqual(['desayuno', 'cena'])
+    expect(out[0]).toMatchObject({ amount: 150, unit: 'g', kcal: 200, protein: 20, carbs: 10, fat: 5, foodId: 'f1' })
+    expect(out[0]!.createdAt).toBeLessThan(out[1]!.createdAt)
+  })
+
+  it('no modifica las entradas originales y tolera una lista vacía', () => {
+    const original = [entry('a', 'snacks', 5)]
+    copyEntries(original, '2026-11-11', 1, () => 'x')
+    expect(original[0]).toMatchObject({ id: 'a', date: '2026-11-10' })
+    expect(copyEntries([], '2026-11-11', 1, () => 'x')).toEqual([])
   })
 })

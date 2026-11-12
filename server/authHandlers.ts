@@ -4,7 +4,7 @@ import { getDb } from './db.ts'
 import { clientIp, crossSite, fail, json, noContent, readJson } from './http.ts'
 import { hashPassword, normalizeEmail, passwordError, verifyDummy, verifyPassword } from './passwords.ts'
 import { clearAttempts, hashKey, isLimited, recordAttempt } from './rateLimit.ts'
-import { clearedSessionCookie, createSession, deleteSession, readCookie, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
+import { clearedSessionCookie, createSession, deleteOtherSessions, deleteSession, readCookie, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
 
 const FIFTEEN_MIN = 15 * 60
 const LOGIN_FAILS_PER_EMAIL = 5
@@ -110,6 +110,41 @@ export async function handleDeleteAccount(request: Request): Promise<Response> {
   await db.query(`DELETE FROM users WHERE id = $1`, [user.id])
   await clearAttempts(db, emailBucket)
   return noContent([clearedSessionCookie(request)])
+}
+
+/**
+ * Cambiar la contraseña estando dentro: exige la actual (una sesión robada no basta), usa el mismo límite de intentos
+ * que el inicio de sesión y cierra las demás sesiones de la cuenta (esta se conserva).
+ */
+export async function handleChangePassword(request: Request): Promise<Response> {
+  if (crossSite(request)) return fail(403, 'Petición no permitida.')
+  const db = getDb()
+  const token = readCookie(request, SESSION_COOKIE)
+  const user = await userForToken(db, token)
+  if (!user) return fail(401, 'No has iniciado sesión.')
+
+  const body = await readJson(request)
+  const current = body && typeof body.current === 'string' ? body.current : ''
+  if (current.length === 0 || current.length > 1024) return fail(400, 'Escribe tu contraseña actual.')
+  const next = body?.next
+  const problem = passwordError(next, user.email)
+  if (problem) return fail(400, problem)
+  if (next === current) return fail(400, 'La contraseña nueva debe ser distinta de la actual.')
+
+  const emailBucket = `login:email:${hashKey(user.email)}`
+  if (await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+
+  const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
+  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, current))) {
+    await recordAttempt(db, emailBucket)
+    return fail(401, 'La contraseña actual no es correcta.')
+  }
+
+  await db.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [await hashPassword(next as string), user.id])
+  await deleteOtherSessions(db, user.id, token)
+  await db.query(`DELETE FROM email_tokens WHERE user_id = $1 AND purpose = 'reset'`, [user.id])
+  await clearAttempts(db, emailBucket)
+  return json({ ok: true })
 }
 
 export async function handleMe(request: Request): Promise<Response> {
