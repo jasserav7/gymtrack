@@ -1,103 +1,133 @@
 # GymTrack
 
-PWA instalable para recomposición corporal: **tracker de calorías/macros** + **tracker de entrenamiento** con temporizador de descanso. Interfaz en español (LatAm), mobile-first, tema oscuro. Funciona en PC, Android e iOS desde el navegador y se puede instalar en la pantalla de inicio.
+[![CI](https://github.com/jasserav7/gymtrack/actions/workflows/ci.yml/badge.svg)](https://github.com/jasserav7/gymtrack/actions/workflows/ci.yml)
 
-Local-first con cuentas: los datos viven en el dispositivo (IndexedDB) y se accede con correo y contraseña (backend en Vercel Functions + Neon Postgres). Sin analítica. Tus datos se sincronizan entre dispositivos (gana la última modificación) y siguen funcionando sin conexión.
+PWA instalable para recomposición corporal: **tracker de calorías/macros** + **tracker de entrenamiento** con temporizador de descanso. Interfaz en español (LatAm), mobile-first, tema oscuro. Funciona en PC, Android e iOS desde el navegador y se instala en la pantalla de inicio.
+
+**Local-first con cuentas:** los datos viven en el dispositivo (IndexedDB) y se sincronizan con la cuenta del usuario (Vercel Functions + Neon Postgres). Todo funciona sin conexión y no hay analítica.
 
 ## Funciones
 
-- **Metas de nutrición** (Mifflin-St Jeor): BMR × factor por tipo de día (entreno / descanso activo / descanso) − déficit. Proteína y grasa fijas por kg, carbohidratos = lo que sobra. Todo editable en Ajustes y recalculado al instante.
-- **Hoy**: anillo de calorías y barras de macros, comidas por categoría, cambiar el tipo de un día puntual.
-- **Búsqueda de alimentos**: al escribir el nombre aparecen opciones con su valor nutricional por 100 g y porciones habituales. Tres fuentes: tus alimentos guardados (favoritos y recientes), una **base propia de ~110 alimentos genéricos** que funciona sin conexión, y **Open Food Facts** para productos envasados (online, solo cuando lo pides).
-- **Entrenamiento** (inspirado en el flujo de Hevy): biblioteca de ~135 ejercicios + ejercicios propios, rutinas editables (arrastrar para reordenar), sesión activa con kg/reps/RIR, columna "anterior", sugerencia de progresión y temporizador de descanso.
-- **Fotos de ejercicios**: miniatura en la biblioteca, las rutinas y la sesión; al tocarla se ven las fotos de la posición inicial y final. 116 de los 135 ejercicios del catálogo tienen foto (incluidos todos los de Upper y Lower); el resto, y los propios, muestran un icono.
-- **Historial** con gráfica de 1RM estimado o volumen por ejercicio.
-- **Progreso corporal**: peso (promedio móvil 7 días) y cintura, con panel de **ajuste cada 3 semanas** que solo hace sugerencias.
-- **Copia de seguridad**: exportar e importar todos los datos en JSON (Ajustes).
+- **Metas de nutrición** (Mifflin-St Jeor): BMR × factor por tipo de día (entreno / entreno + cardio / descanso activo / descanso) ± el objetivo elegido (déficit, recomposición, mantenimiento o superávit). Proteína y grasa por kg; carbohidratos = lo que sobra. Todo editable y recalculado al instante.
+- **Hoy:** anillo de calorías y barras de macros, comidas por categoría y **copiar comidas de otro día** (por defecto ayer, eligiendo cuáles).
+- **Búsqueda de alimentos** en tres fuentes: tus alimentos guardados, una base propia sin conexión (genéricos, suplementos y comida de Colombia y el Caribe, valores aproximados), **Open Food Facts** (productos envasados) y **USDA FoodData Central** (genéricos). Incluye **escáner de código de barras** con la cámara (detector nativo del navegador o `zxing-wasm` como respaldo).
+- **Entrenamiento** (inspirado en el flujo de Hevy): biblioteca de ~135 ejercicios con fotos, rutinas editables, sesión activa con kg/reps/RIR y columna «anterior», **series de calentamiento configurables**, temporizador de descanso con aviso en segundo plano (notificación del sistema en Android) y pantalla «Guardar entrenamiento».
+- **Historial y récords personales:** gráfica de 1RM estimado o volumen por ejercicio y detección de récords (peso, 1RM estimado, mejor serie) al guardar.
+- **Progreso corporal:** peso (promedio móvil de 7 días) y cintura, con un panel de ajuste cada 3 semanas que **solo sugiere**, nunca cambia nada solo.
+- **Cuenta:** registro, inicio de sesión, **recuperar contraseña y verificar correo** (correo con Brevo), cambiar contraseña y eliminar la cuenta con todos sus datos.
+- **Copia de seguridad** en JSON (exportar e importar) y aviso de **versión nueva** de la app.
 
 > Las cifras son estimaciones y no reemplazan a un profesional de la salud. La app no está pensada para menores de 18 años.
 
+## Arquitectura
+
+```
+Navegador (React + TypeScript, PWA)                    Vercel Functions (api/ → server/)
+┌───────────────────────────────────────┐              ┌──────────────────────────────┐
+│ UI ─► repositorios ─► Dexie (IndexedDB) │  POST /api/sync │ sesión (cookie HttpOnly)     │
+│            ▲                            │ ◄────────────► │ sincronización por registro   │ ─► Neon Postgres
+│     motor de sincronización             │              │ cuentas, correo, USDA (proxy) │
+└───────────────────────────────────────┘              └──────────────────────────────┘
+```
+
+- La **UI nunca importa Dexie**: pasa por interfaces de repositorio (`src/data/repositories`).
+- La lógica de negocio vive en funciones puras con pruebas (`src/lib/`); el servidor tiene la suya en `server/` y las rutas de `api/` son finas.
+- La sincronización es por registro: gana la última modificación; los borrados viajan como lápidas; el servidor siempre filtra por el usuario de la sesión.
+
+## Decisiones de diseño
+
+| Decisión | Por qué |
+| --- | --- |
+| **Sesiones con cookie `HttpOnly` en vez de JWT** | El token no es legible por JavaScript (un XSS no lo roba), se puede revocar en el servidor (cerrar sesión, cambiar contraseña) y en la base solo se guarda su SHA-256. |
+| **argon2id** (19 MiB, 2 pasadas) con NFKC | Parámetros mínimos de OWASP; la verificación ficticia iguala los tiempos cuando el correo no existe. |
+| **Límites de intentos en la base de datos** | Las funciones serverless no comparten memoria. Por correo, por IP y por usuario; bloquean incluso con la clave correcta. |
+| **Enlaces de correo de un solo uso** | Token de 256 bits, solo se guarda su hash, se gasta de forma atómica (`UPDATE … RETURNING`) y caduca (30 min / 24 h). |
+| **Local-first** | Entrenar en el gimnasio sin cobertura es el caso de uso principal; la red es un extra. |
+| **Última modificación gana** | Más simple que CRDTs y suficiente con un usuario y pocos dispositivos. Límite conocido: dos dispositivos editando el mismo registro a la vez pierden la edición más antigua. |
+| **La clave de USDA solo en el servidor** | El navegador llama a `/api/foods/usda`, que exige sesión y limita las consultas por usuario. |
+
+Más detalle técnico y reglas del proyecto en [`CLAUDE.md`](./CLAUDE.md).
+
+## Stack
+
+React 19 · TypeScript estricto · Vite · Tailwind v4 · React Router · Zustand (solo estado de UI) · Dexie · `vite-plugin-pwa` (Workbox) · `@dnd-kit` · `zxing-wasm` · Vercel Functions · Neon Postgres · argon2id (`@node-rs/argon2`) · Brevo (correo) · Vitest (+ PGlite y `fake-indexeddb`) · oxlint · GitHub Actions.
+
 ## Empezar
 
-Requiere Node 20+.
+Requiere Node 22 o superior.
 
 ```bash
 npm install
-npm run dev          # servidor de desarrollo (http://localhost:5173)
-npm run build        # compila y genera el service worker
-npm run preview      # sirve el build (para probar la PWA e instalar)
+cp .env.example .env.local   # y rellena tus valores (ver abajo)
+npm run db:migrate           # crea las tablas en tu base Postgres
+npm run dev                  # http://localhost:5173 (sirve también /api)
 ```
 
-Calidad:
+### Variables de entorno
+
+Se definen en `.env.local` (ignorado por git) y, en producción, como variables **Sensitive** de Vercel. Hay una plantilla en [`.env.example`](./.env.example).
+
+| Variable | ¿Obligatoria? | Para qué |
+| --- | --- | --- |
+| `DATABASE_URL` | Sí | Postgres (Neon) con `sslmode=require`. |
+| `USDA_API_KEY` | No | Búsqueda en USDA; sin ella solo se usa Open Food Facts. |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | No | Correos de recuperar contraseña y verificación. La clave debe tener permiso solo de «Transactional email». |
+| `APP_URL` | No | Base de los enlaces de los correos en producción. |
+| `MAIL_DRY_RUN=1` | No | Solo en local: imprime los correos en la consola en vez de enviarlos. |
+
+> Nunca subas `.env.local`. Si una clave se expone, revócala y crea otra.
+
+### Comandos
 
 ```bash
-npm test             # Vitest (una pasada)
-npm run test:watch
+npm run build        # compila y genera el service worker
+npm run preview      # sirve el build (para probar la PWA y el modo sin conexión)
+npm test             # Vitest (una pasada); no necesita base de datos ni claves
 npm run lint         # oxlint
 npm run typecheck    # tsc estricto
 ```
 
 El service worker solo se genera en `build`; para probar la instalación y el modo sin conexión usa `npm run build && npm run preview`.
 
+### Despliegue
+
+El proyecto se despliega en Vercel (`npx vercel deploy --prod`). Antes de desplegar un cambio con tablas nuevas, aplica `npm run db:migrate` (las migraciones son aditivas y se anotan en `schema_migrations`). La integración continua (`.github/workflows/ci.yml`) ejecuta tipos, lint, pruebas, build y `npm audit` de producción en cada push y pull request.
+
 ## Estructura
 
 ```
+api/            # rutas de Vercel Functions (finas)
+server/         # lógica del backend: cuentas, sesiones, sync, correo, USDA (+ pruebas con PGlite)
 src/
-  lib/          # lógica pura y probada: nutrition, timer, training, progress, history, meals, dates, platform
-  data/         # tipos, Dexie (db.ts), repositorios, catálogo de ejercicios, alimentos genéricos, Open Food Facts, seed, backup JSON
-  hooks/        # acceso a datos en vivo (useLiveQuery), reloj, wake lock, instalación
-  platform/     # audio y descargas (APIs del navegador)
-  components/   # AppShell, gráficas SVG, temporizador, diálogos
+  lib/          # lógica pura y probada: nutrition, training, records, meals, progress, history…
+  data/         # tipos, Dexie, repositorios, catálogo, alimentos, backup JSON
+  auth/ sync/   # cuentas en el cliente y motor de sincronización
   features/     # onboarding/ajustes, hoy, entrenamiento, progreso
+  components/ hooks/ platform/
 ```
-
-La UI nunca importa Dexie directamente: pasa por las interfaces de `src/data/repositories/index.ts`. El backend de cuentas está en `api/` y `server/` (ver CLAUDE.md, «Cuentas y backend»). Para ejecutarlo en local: crea `.env.local` con `DATABASE_URL` (Postgres/Neon), `npm run db:migrate` y `npm run dev`.
 
 ## Instalación como app
 
-- **Android / PC (Chrome, Edge):** aparece un banner "Instalar" (también en Ajustes). Si lo descartas, vuelve a estar en Ajustes.
-- **iOS (Safari):** el banner muestra los pasos: *Compartir → Añadir a pantalla de inicio*. En iOS la instalación solo se hace desde Safari.
+- **Android / PC (Chrome, Edge):** aparece un banner «Instalar» (también en Ajustes).
+- **iOS (Safari):** *Compartir → Añadir a pantalla de inicio*. En iOS la instalación solo se hace desde Safari.
 
 ## Limitaciones conocidas
 
 | Plataforma | Limitación | Cómo se maneja |
 | --- | --- | --- |
 | iOS | El audio solo suena tras un gesto del usuario. | Se desbloquea el `AudioContext` al iniciar la sesión y al marcar cada serie. |
-| iOS | `navigator.vibrate` no existe. | En iOS solo hay sonido y aviso visual; la vibración es opcional en Ajustes. |
-| Android | `navigator.vibrate` no funciona con la app en segundo plano o la pantalla bloqueada. | Al terminar el descanso se muestra una **notificación del sistema** (el sistema la hace sonar y vibrar). Hace falta dar permiso (aviso al empezar a entrenar y opción en Ajustes). |
-| Android (Xiaomi/MIUI, Samsung…) | El ahorro de batería puede detener la app y la notificación no llega. | Ajustes del teléfono → Apps → GymTrack → Ahorro de batería → «Sin restricciones» (y «Inicio automático» en MIUI). No cerrar la app deslizándola desde recientes. |
-| Todas | Un navegador no puede garantizar avisos con la app cerrada del todo. | La notificación la programa el service worker, que espera el final del descanso (máx. ~4,5 min por límites del navegador; en descansos más largos avisa la página). **La fuente de verdad del descanso sigue siendo `endAt`**; no se promete aviso si el sistema mata la app. |
-| Todas | Si el descanso terminó hace más de 5 s mientras la app estaba en segundo plano, no suena a destiempo. | Solo se muestra "¡Listo!" al volver. |
-| Navegadores sin Wake Lock | La pantalla puede apagarse durante la sesión. | Se usa Wake Lock solo si existe y se vuelve a pedir al regresar a la pestaña. |
-| iOS | El almacenamiento de sitios web puede borrarse si no usas la app durante semanas. | Exporta copias de seguridad con regularidad. |
+| iOS | `navigator.vibrate` no existe. | Solo hay sonido y aviso visual. |
+| Android | `navigator.vibrate` no funciona con la pantalla bloqueada. | Al terminar el descanso se muestra una **notificación del sistema** (requiere permiso). |
+| Android (Xiaomi/MIUI, Samsung…) | El ahorro de batería puede detener la app. | Ajustes del teléfono → Apps → GymTrack → Ahorro de batería → «Sin restricciones». |
+| Todas | Un navegador no garantiza avisos con la app cerrada del todo. | El service worker espera el final del descanso (máx. ~4,5 min); la fuente de verdad es `endAt`. |
+| iOS | El almacenamiento de sitios web puede borrarse si no usas la app durante semanas. | Exporta copias de seguridad con regularidad; además los datos están en tu cuenta. |
 
-## Datos y copia de seguridad
+## Datos, fuentes y licencias
 
-Ajustes → **Copia de seguridad**.
+- **Valores nutricionales:** la base propia (`src/data/genericFoods.ts`) usa valores **aproximados** por 100 g; los de comida regional son estimaciones, no la tabla oficial del ICBF. Open Food Facts es colaborativa (ODbL) y puede tener errores; USDA FoodData Central es de dominio público. Se envía a esos servicios el texto o el código de barras que buscas.
+- **Fotos de ejercicios:** [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (dominio público / Unlicense), cargadas desde jsDelivr con un commit fijado y cacheadas por el service worker. No pude comprobar el origen original de cada foto; si publicas la app comercialmente, revisa ese punto.
+- **Sonido del descanso:** sintetizado en el navegador (sin archivos de audio de terceros).
 
-- **Exportar** descarga `gymtrack-backup-AAAA-MM-DD.json` con ajustes, alimentos, comidas, rutinas, ejercicios, sesiones y mediciones. El temporizador de descanso en curso no se exporta (es transitorio).
-- **Importar** valida el archivo (formato, versión y registros), muestra un resumen y **reemplaza todos los datos actuales** tras confirmar. Un archivo inválido no cambia nada.
-- El campo `schemaVersion` permite migrar copias antiguas si el modelo cambia.
+## Seguridad
 
-## Valores nutricionales
-
-- La base de alimentos genéricos (`src/data/genericFoods.ts`) usa valores **aproximados** por 100 g basados en tablas tipo USDA (ej. arroz blanco cocido: 130 kcal). Varían según marca, cocción y variedad. Un test comprueba que las calorías de cada alimento cuadren con sus macros.
-- Open Food Facts es una base colaborativa: sus datos pueden tener errores. La API limita ~10 búsquedas/minuto, por eso solo se consulta al pulsar el botón, y los resultados se guardan en memoria durante la sesión. Se envía a ese servicio el texto que buscas.
-- Los alimentos que registras guardan una copia de sus valores, así que editar o borrar un alimento no cambia tu historial.
-
-## Fotos de ejercicios
-
-- Vienen de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), publicada como **dominio público (Unlicense)**. No pude comprobar el origen original de cada foto; si algún día publicas la app comercialmente, revisa ese punto.
-- No van dentro de la app (pesan ~65 KB cada una, ~18 MB en total): se cargan desde el CDN **jsDelivr**, fijadas a un commit concreto, y el service worker las guarda al verlas (`CacheFirst`, 90 días, máx. 400). Sin conexión se ven solo las que ya habías abierto; la primera vez necesitan internet. jsDelivr ve tu IP al servir las imágenes.
-- El emparejamiento catálogo → foto está en `src/data/exerciseImages.ts` y se hizo a mano, revisando los casos dudosos. Si añades ejercicios al catálogo, añade su entrada ahí.
-
-## Decisiones técnicas
-
-- React 19 + TypeScript estricto + Vite, Tailwind v4, React Router, Zustand (solo estado de UI), Dexie, `vite-plugin-pwa`, `@dnd-kit` para reordenar.
-- Gráficas con SVG propio (sin librería de gráficos).
-- Lint con oxlint (el de la plantilla de Vite).
-- Más contexto y valores por defecto en [`CLAUDE.md`](./CLAUDE.md).
-
-## Fuera del MVP
-
-Escáner de código de barras; recuperar contraseña y verificar correo; unidades en lb/in; imágenes de ejercicios y mapa muscular.
+Para reportar un problema de seguridad, escribe al autor en privado en lugar de abrir un issue público. Las claves nunca se guardan en el repositorio: `.gitignore` excluye `.env*`, llaves y archivos locales.

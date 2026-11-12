@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# Mínimo privilegio: el flujo solo lee el código.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tipos, lint, pruebas y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # `npm ci` falla si package-lock.json no coincide con package.json (instalación reproducible).
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Tipos (tsc estricto)
+        run: npm run typecheck
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      # Las pruebas del servidor usan PGlite (Postgres en memoria) y las del cliente fake-indexeddb:
+      # no necesitan base de datos ni claves.
+      - name: Pruebas (Vitest)
+        run: npm test
+
+      - name: Build (PWA)
+        run: npm run build
+
+  audit:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # Falla con vulnerabilidades altas o críticas en dependencias de producción.
+      - name: npm audit (producción)
+        run: npm audit --omit=dev --audit-level=high

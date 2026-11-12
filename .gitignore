@@ -1,4 +1,41 @@
-# Logs
+# ───────────── Secretos y configuración local (NUNCA se suben) ─────────────
+# Variables de entorno: DATABASE_URL, USDA_API_KEY, BREVO_API_KEY…
+.env
+.env.*
+!.env.example
+*.local
+# Llaves y certificados
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+# Credenciales de nube / servicios
+.aws/
+.azure/
+.vercel
+.netlify
+.wrangler
+.dev.vars
+# Ajustes y memoria locales del asistente de código (CLAUDE.md sí se sube: son las instrucciones del proyecto)
+.claude/settings.local.json
+.claude/*.local.*
+.mcp.json
+.playwright-mcp/
+
+# ───────────── Dependencias y artefactos de compilación ─────────────
+node_modules
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+.vite
+.cache
+.eslintcache
+
+# ───────────── Registros y pruebas ─────────────
 logs
 *.log
 npm-debug.log*
@@ -6,26 +43,28 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+playwright-report/
+test-results/
 
-node_modules
-dist
-dist-ssr
-*.local
+# ───────────── Copias, volcados de datos y capturas sueltas ─────────────
+*.bak
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+# Copias de seguridad de la app (contienen datos personales de salud)
+gymtrack-backup*.json
+recomp-backup*.json
 
-# Editor directories and files
+# ───────────── Editor y sistema operativo ─────────────
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
+desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-.playwright-mcp/
-
-# Vercel (enlace local al proyecto)
-.vercel
-
-.vercel
-.env*
