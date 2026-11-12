@@ -51,6 +51,7 @@ afterAll(() => setDb(undefined))
 beforeEach(async () => {
   await pg.query('DELETE FROM users')
   await pg.query('DELETE FROM auth_attempts')
+  await pg.query('DELETE FROM rate_counters')
   ana = await signUp('ana@correo.com', '10.0.0.1')
   beto = await signUp('beto@correo.com', '10.0.0.2')
 })

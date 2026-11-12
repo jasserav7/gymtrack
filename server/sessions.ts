@@ -13,13 +13,22 @@ export interface AuthUser {
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
-export async function createSession(db: Db, userId: string): Promise<string> {
+/**
+ * Crea una sesión solo si la contraseña sigue siendo la misma con la que se verificó (`credentialVersion`).
+ * Así, un login que empezó antes de un restablecimiento o cambio de contraseña no puede crear una sesión válida.
+ * Devuelve null si la versión cambió entretanto.
+ */
+export async function createSession(db: Db, userId: string, credentialVersion: number): Promise<string | null> {
   const token = randomBytes(32).toString('base64url')
-  await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' days')::interval)`, [
-    sha256(token),
-    userId,
-    String(SESSION_DAYS),
-  ])
+  const rows = await db.query<{ token_hash: string }>(
+    `INSERT INTO sessions (token_hash, user_id, credential_version, expires_at)
+     SELECT $1, u.id, u.credential_version, now() + ($3 || ' days')::interval
+     FROM users u
+     WHERE u.id = $2 AND u.credential_version = $4
+     RETURNING token_hash`,
+    [sha256(token), userId, String(SESSION_DAYS), credentialVersion],
+  )
+  if (!rows[0]) return null
   // Limpieza oportunista de sesiones vencidas.
   await db.query(`DELETE FROM sessions WHERE expires_at < now()`)
   return token
@@ -28,10 +37,21 @@ export async function createSession(db: Db, userId: string): Promise<string> {
 export async function userForToken(db: Db, token: string | undefined): Promise<AuthUser | null> {
   if (!token) return null
   const rows = await db.query<{ id: string; email: string; verified: boolean }>(
-    `SELECT u.id, u.email, u.email_verified_at IS NOT NULL AS verified FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    `SELECT u.id, u.email, u.email_verified_at IS NOT NULL AS verified
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.expires_at > now() AND s.credential_version = u.credential_version`,
     [sha256(token)],
   )
   return rows[0] ? { id: rows[0].id, email: rows[0].email, emailVerified: rows[0].verified } : null
+}
+
+/** Alinea la sesión actual con la versión nueva tras cambiar la contraseña (esa sesión se conserva). */
+export async function refreshSessionVersion(db: Db, userId: string, token: string | undefined): Promise<void> {
+  if (!token) return
+  await db.query(
+    `UPDATE sessions s SET credential_version = u.credential_version FROM users u WHERE u.id = $1 AND s.user_id = $1 AND s.token_hash = $2`,
+    [userId, sha256(token)],
+  )
 }
 
 export async function deleteSession(db: Db, token: string | undefined): Promise<void> {

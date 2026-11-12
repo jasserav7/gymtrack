@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { handleForgotPassword, handleResendVerification, handleResetPassword, handleVerifyEmail } from './accountEmail.ts'
 import { handleLogin, handleMe, handleRegister } from './authHandlers.ts'
-import { setDb, type Db } from './db.ts'
+import { setDb, type Db, type Row } from './db.ts'
 import { setMailer, type Mail } from './mailer.ts'
 import { migrate } from './migrations.ts'
 import { SESSION_COOKIE } from './sessions.ts'
@@ -49,6 +49,7 @@ beforeEach(async () => {
   await pg.query('DELETE FROM sessions')
   await pg.query('DELETE FROM users')
   await pg.query('DELETE FROM auth_attempts')
+  await pg.query('DELETE FROM rate_counters')
 })
 
 describe('verificar correo', () => {
@@ -119,6 +120,7 @@ describe('olvidé mi contraseña', () => {
     await register('ana@correo.com')
     outbox = []
     await pg.query('DELETE FROM auth_attempts')
+    await pg.query('DELETE FROM rate_counters')
   })
 
   it('responde igual exista o no la cuenta y solo envía a las que existen', async () => {
@@ -154,6 +156,7 @@ describe('restablecer contraseña', () => {
     oldCookie = cookieOf(await register('ana@correo.com'))
     outbox = []
     await pg.query('DELETE FROM auth_attempts')
+    await pg.query('DELETE FROM rate_counters')
     await forgot('ana@correo.com')
   })
 
@@ -166,6 +169,46 @@ describe('restablecer contraseña', () => {
     expect((await me(cookieOf(fresh))).emailVerified).toBe(true)
     const [row] = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows
     expect(row!.password_hash.startsWith('$argon2id$')).toBe(true)
+  })
+
+  it('un login que empezó antes del restablecimiento no crea una sesión válida', async () => {
+    // Regresión de la pista 3: antes, el INSERT de la sesión llegaba después del DELETE y sobrevivía.
+    const token = lastToken()
+    let armed = true
+    let reached!: () => void
+    const reachedP = new Promise<void>((resolve) => (reached = resolve))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const gated: Db = {
+      query: async <T extends Row = Row>(text: string, params?: unknown[]) => {
+        const rows = await db.query<T>(text, params)
+        if (armed && /SELECT id, email, password_hash/.test(text)) {
+          armed = false
+          reached()
+          await gate
+        }
+        return rows
+      },
+    }
+
+    let released = false
+    const releaseOnce = () => {
+      if (released) return
+      released = true
+      release()
+    }
+
+    setDb(gated)
+    try {
+      const loginP = login('ana@correo.com', PASSWORD) // clave vieja, en vuelo
+      await reachedP
+      expect((await reset(token, NEW_PASSWORD)).status).toBe(200)
+      releaseOnce()
+      expect((await loginP).status).toBe(401)
+    } finally {
+      releaseOnce()
+      setDb(db)
+    }
   })
 
   it('el enlace sirve una sola vez', async () => {

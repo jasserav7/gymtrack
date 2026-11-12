@@ -5,7 +5,7 @@ import { getDb, type Db } from './db.ts'
 import { clientIp, crossSite, fail, json, readJson } from './http.ts'
 import { sendMail } from './mailer.ts'
 import { hashPassword, normalizeEmail, passwordError } from './passwords.ts'
-import { clearAttempts, hashKey, isLimited, recordAttempt } from './rateLimit.ts'
+import { hashKey, isLimited, recordAttempt, resetBucket } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken, type AuthUser } from './sessions.ts'
 
 const HOUR = 3600
@@ -84,12 +84,16 @@ export async function handleResetPassword(request: Request): Promise<Response> {
     return fail(400, BAD_LINK)
   }
   const passwordHash = await hashPassword(body.password as string)
-  // Recibir el correo demuestra que la dirección es suya: queda verificada.
-  await db.query(`UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $2`, [passwordHash, used.userId])
+  // Recibir el correo demuestra que la dirección es suya: queda verificada. La versión sube en el mismo UPDATE,
+  // así un login que empezó con la clave vieja no podrá crear una sesión válida.
+  await db.query(
+    `UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, now()), credential_version = credential_version + 1 WHERE id = $2`,
+    [passwordHash, used.userId],
+  )
   // Quien tuviera la sesión abierta (por ejemplo un ladrón de la clave vieja) queda fuera, y se levanta el bloqueo por intentos.
   await db.query(`DELETE FROM sessions WHERE user_id = $1`, [used.userId])
   await db.query(`DELETE FROM email_tokens WHERE user_id = $1 AND purpose = 'reset'`, [used.userId])
-  await clearAttempts(db, `login:email:${hashKey(used.email)}`)
+  await resetBucket(db, `login:email:${hashKey(used.email)}`)
   return json({ ok: true })
 }
 

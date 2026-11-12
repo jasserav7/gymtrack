@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { handleChangePassword, handleLogin, handleMe, handleRegister } from './authHandlers.ts'
-import { setDb, type Db } from './db.ts'
+import { setDb, type Db, type Row } from './db.ts'
 import { migrate } from './migrations.ts'
 import { SESSION_COOKIE } from './sessions.ts'
 
@@ -35,6 +35,7 @@ beforeEach(async () => {
   await pg.query('DELETE FROM sessions')
   await pg.query('DELETE FROM users')
   await pg.query('DELETE FROM auth_attempts')
+  await pg.query('DELETE FROM rate_counters')
 })
 
 describe('cambiar contraseña', () => {
@@ -51,6 +52,47 @@ describe('cambiar contraseña', () => {
     expect((await login('ana@correo.com', NEW_PASSWORD)).status).toBe(200)
     const [row] = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows
     expect(row!.password_hash.startsWith('$argon2id$')).toBe(true)
+  })
+
+  it('un login que empezó antes del cambio de contraseña no crea una sesión válida', async () => {
+    // Misma carrera que con el restablecimiento: el INSERT de la sesión no puede sobrevivir a la versión nueva.
+    const here = cookieOf(await register('ana@correo.com'))
+    let armed = true
+    let reached!: () => void
+    const reachedP = new Promise<void>((resolve) => (reached = resolve))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const gated: Db = {
+      query: async <T extends Row = Row>(text: string, params?: unknown[]) => {
+        const rows = await db.query<T>(text, params)
+        if (armed && /SELECT id, email, password_hash/.test(text)) {
+          armed = false
+          reached()
+          await gate
+        }
+        return rows
+      },
+    }
+
+    let released = false
+    const releaseOnce = () => {
+      if (released) return
+      released = true
+      release()
+    }
+
+    setDb(gated)
+    try {
+      const loginP = login('ana@correo.com', PASSWORD)
+      await reachedP
+      expect((await change(here, { current: PASSWORD, next: NEW_PASSWORD })).status).toBe(200)
+      releaseOnce()
+      expect((await loginP).status).toBe(401)
+    } finally {
+      releaseOnce()
+      setDb(db)
+    }
+    expect(await alive(here)).toBe(true)
   })
 
   it('con una actual incorrecta no cambia nada y cuenta como intento fallido (bloquea a los 5)', async () => {

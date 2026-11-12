@@ -38,6 +38,7 @@ beforeEach(async () => {
   await pg.query('DELETE FROM sessions')
   await pg.query('DELETE FROM users')
   await pg.query('DELETE FROM auth_attempts')
+  await pg.query('DELETE FROM rate_counters')
 })
 
 describe('migraciones', () => {
@@ -109,6 +110,7 @@ describe('inicio de sesión', () => {
   beforeEach(async () => {
     await register('ana@correo.com')
     await pg.query('DELETE FROM auth_attempts')
+    await pg.query('DELETE FROM rate_counters')
   })
 
   it('entra con la contraseña correcta y la sesión funciona en /me', async () => {
@@ -132,6 +134,16 @@ describe('inicio de sesión', () => {
     const locked = await login('ana@correo.com', PASSWORD)
     expect(locked.status).toBe(429)
     expect(locked.headers.get('retry-after')).toBe('900')
+  })
+
+  it('una ráfaga en paralelo no supera el límite de 5 fallos por correo', async () => {
+    // Regresión de la pista 5: antes, comprobar y registrar eran dos pasos y una ráfaga colaba más de 5.
+    const burst = await Promise.all(Array.from({ length: 12 }, () => login('ana@correo.com', 'incorrecta-incorrecta')))
+    const statuses = burst.map((res) => res.status)
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5)
+    expect(statuses.filter((s) => s === 429)).toHaveLength(7)
+    // Una vez agotado el cupo, ni la contraseña correcta entra.
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(429)
   })
 
   it('un inicio correcto reinicia el contador de fallos', async () => {

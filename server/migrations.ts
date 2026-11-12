@@ -70,6 +70,23 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX email_tokens_user_idx ON email_tokens (user_id, purpose)`,
     ],
   },
+  {
+    id: '004_auth_hardening',
+    statements: [
+      // Versión de la contraseña con la que se creó cada sesión. Al cambiarla o restablecerla sube,
+      // y las sesiones viejas dejan de valer aunque su INSERT llegue después del DELETE de revocación.
+      `ALTER TABLE users ADD COLUMN credential_version integer NOT NULL DEFAULT 0`,
+      `ALTER TABLE sessions ADD COLUMN credential_version integer NOT NULL DEFAULT 0`,
+      // Contador atómico por bucket (correo, IP, usuario). Una sola sentencia incrementa y devuelve el total,
+      // así una ráfaga en paralelo no puede colarse entre la comprobación y el registro.
+      `CREATE TABLE rate_counters (
+         bucket text PRIMARY KEY,
+         window_start timestamptz NOT NULL DEFAULT now(),
+         count integer NOT NULL DEFAULT 0
+       )`,
+      `CREATE INDEX rate_counters_window_idx ON rate_counters (window_start)`,
+    ],
+  },
 ]
 
 /** Aplica las migraciones pendientes y devuelve los ids que aplicó. */

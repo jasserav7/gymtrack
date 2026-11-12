@@ -3,8 +3,8 @@ import { sendVerificationEmail } from './accountEmail.ts'
 import { getDb } from './db.ts'
 import { clientIp, crossSite, fail, json, noContent, readJson } from './http.ts'
 import { hashPassword, normalizeEmail, passwordError, verifyDummy, verifyPassword } from './passwords.ts'
-import { clearAttempts, hashKey, isLimited, recordAttempt } from './rateLimit.ts'
-import { clearedSessionCookie, createSession, deleteOtherSessions, deleteSession, readCookie, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
+import { hashKey, refundSlot, resetBucket, takeSlot } from './rateLimit.ts'
+import { clearedSessionCookie, createSession, deleteOtherSessions, deleteSession, readCookie, refreshSessionVersion, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
 
 const FIFTEEN_MIN = 15 * 60
 const LOGIN_FAILS_PER_EMAIL = 5
@@ -17,9 +17,6 @@ export async function handleRegister(request: Request): Promise<Response> {
   if (crossSite(request)) return fail(403, 'Petición no permitida.')
   const db = getDb()
 
-  const ipBucket = `register:ip:${hashKey(clientIp(request))}`
-  if (await isLimited(db, ipBucket, REGISTERS_PER_IP_PER_HOUR, 3600)) return fail(429, TOO_MANY, { 'Retry-After': '3600' })
-
   const body = await readJson(request)
   if (!body) return fail(400, 'Datos no válidos.')
   const email = normalizeEmail(body.email)
@@ -27,10 +24,12 @@ export async function handleRegister(request: Request): Promise<Response> {
   const problem = passwordError(body.password, email)
   if (problem) return fail(400, problem)
 
-  await recordAttempt(db, ipBucket)
+  const ipBucket = `register:ip:${hashKey(clientIp(request))}`
+  if (!(await takeSlot(db, ipBucket, REGISTERS_PER_IP_PER_HOUR, 3600))) return fail(429, TOO_MANY, { 'Retry-After': '3600' })
+
   const passwordHash = await hashPassword(body.password as string)
-  const rows = await db.query<{ id: string }>(
-    `INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id`,
+  const rows = await db.query<{ id: string; credential_version: number }>(
+    `INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id, credential_version`,
     [email, passwordHash],
   )
   const user = rows[0]
@@ -38,7 +37,8 @@ export async function handleRegister(request: Request): Promise<Response> {
 
   // Si el correo falla, el registro igual se completa: desde Ajustes se puede reenviar.
   await sendVerificationEmail(db, request, { id: user.id, email })
-  const token = await createSession(db, user.id)
+  const token = await createSession(db, user.id, user.credential_version)
+  if (!token) return fail(500, 'No se pudo iniciar la sesión. Inténtalo de nuevo.')
   return json({ user: { id: user.id, email, emailVerified: false } }, 201, [sessionCookie(token, request)])
 }
 
@@ -54,26 +54,29 @@ export async function handleLogin(request: Request): Promise<Response> {
 
   const emailBucket = `login:email:${hashKey(email)}`
   const ipBucket = `login:ip:${hashKey(clientIp(request))}`
-  // El bloqueo se comprueba antes de mirar la contraseña: ni con la correcta se entra mientras dure.
-  if ((await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) || (await isLimited(db, ipBucket, LOGIN_FAILS_PER_IP, FIFTEEN_MIN))) {
-    return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
-  }
+  // Se toma el turno antes de mirar la contraseña: ni con la correcta se entra pasado el límite,
+  // y una ráfaga en paralelo no puede superar el cupo (cada intento cuenta, falle o no).
+  const emailSlot = await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)
+  const ipSlot = await takeSlot(db, ipBucket, LOGIN_FAILS_PER_IP, FIFTEEN_MIN)
+  if (!emailSlot || !ipSlot) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
-  const rows = await db.query<{ id: string; email: string; password_hash: string; verified: boolean }>(
-    `SELECT id, email, password_hash, email_verified_at IS NOT NULL AS verified FROM users WHERE email = $1`,
+  const rows = await db.query<{ id: string; email: string; password_hash: string; verified: boolean; credential_version: number }>(
+    `SELECT id, email, password_hash, email_verified_at IS NOT NULL AS verified, credential_version FROM users WHERE email = $1`,
     [email],
   )
   const user = rows[0]
   const ok = user ? await verifyPassword(user.password_hash, password) : (await verifyDummy(password), false)
   if (!user || !ok) {
-    await recordAttempt(db, emailBucket)
-    await recordAttempt(db, ipBucket)
     // Mismo mensaje exista o no el correo: no se puede averiguar qué cuentas hay.
     return fail(401, 'Correo o contraseña incorrectos.')
   }
 
-  await clearAttempts(db, emailBucket)
-  const token = await createSession(db, user.id)
+  // Si la contraseña cambió mientras se verificaba (reset o cambio desde otro dispositivo), la sesión no se crea.
+  const token = await createSession(db, user.id, user.credential_version)
+  if (!token) return fail(401, 'Correo o contraseña incorrectos.')
+  await resetBucket(db, emailBucket)
+  // El intento correcto no gasta el cupo de la IP (solo cuentan los fallos, como antes).
+  await refundSlot(db, ipBucket)
   return json({ user: { id: user.id, email: user.email, emailVerified: user.verified } }, 200, [sessionCookie(token, request)])
 }
 
@@ -99,16 +102,13 @@ export async function handleDeleteAccount(request: Request): Promise<Response> {
 
   // Mismo límite de intentos que el inicio de sesión: la contraseña no se puede adivinar desde aquí.
   const emailBucket = `login:email:${hashKey(user.email)}`
-  if (await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  if (!(await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
   const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
-  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, password))) {
-    await recordAttempt(db, emailBucket)
-    return fail(401, 'La contraseña no es correcta.')
-  }
+  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, password))) return fail(401, 'La contraseña no es correcta.')
 
   await db.query(`DELETE FROM users WHERE id = $1`, [user.id])
-  await clearAttempts(db, emailBucket)
+  await resetBucket(db, emailBucket)
   return noContent([clearedSessionCookie(request)])
 }
 
@@ -132,18 +132,21 @@ export async function handleChangePassword(request: Request): Promise<Response> 
   if (next === current) return fail(400, 'La contraseña nueva debe ser distinta de la actual.')
 
   const emailBucket = `login:email:${hashKey(user.email)}`
-  if (await isLimited(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  if (!(await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
   const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
-  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, current))) {
-    await recordAttempt(db, emailBucket)
-    return fail(401, 'La contraseña actual no es correcta.')
-  }
+  if (!rows[0] || !(await verifyPassword(rows[0].password_hash, current))) return fail(401, 'La contraseña actual no es correcta.')
 
-  await db.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [await hashPassword(next as string), user.id])
+  // La versión sube en el mismo UPDATE que la contraseña: cualquier login en curso con la clave vieja no creará sesión.
+  await db.query(`UPDATE users SET password_hash = $1, credential_version = credential_version + 1 WHERE id = $2`, [
+    await hashPassword(next as string),
+    user.id,
+  ])
   await deleteOtherSessions(db, user.id, token)
+  // Esta sesión se conserva: se alinea con la versión nueva.
+  await refreshSessionVersion(db, user.id, token)
   await db.query(`DELETE FROM email_tokens WHERE user_id = $1 AND purpose = 'reset'`, [user.id])
-  await clearAttempts(db, emailBucket)
+  await resetBucket(db, emailBucket)
   return json({ ok: true })
 }
 
