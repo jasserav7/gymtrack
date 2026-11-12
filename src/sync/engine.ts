@@ -4,7 +4,7 @@ import type { GymTrackDB } from '../data/db'
 import { PK_OF, SYNC_TABLES, type SyncChange, type SyncRequest, type SyncResponse } from './protocol'
 import { withoutTracking } from './track'
 
-export type SyncErrorKind = 'offline' | 'auth' | 'server'
+export type SyncErrorKind = 'offline' | 'auth' | 'server' | 'cancelled'
 
 export class SyncError extends Error {
   readonly kind: SyncErrorKind
@@ -14,7 +14,7 @@ export class SyncError extends Error {
   }
 }
 
-export type Transport = (request: SyncRequest) => Promise<SyncResponse>
+export type Transport = (request: SyncRequest, signal?: AbortSignal) => Promise<SyncResponse>
 
 export interface SyncStorage {
   get(key: string): string | null
@@ -122,12 +122,14 @@ function chunked(changes: SyncChange[]): SyncChange[][] {
 }
 
 /** Aplica los cambios del servidor sin que cuenten como cambios locales. Devuelve cuántos modificaron algo. */
-async function applyRemote(db: GymTrackDB, changes: SyncChange[]): Promise<number> {
+async function applyRemote(db: GymTrackDB, changes: SyncChange[], check: () => void): Promise<number> {
   if (changes.length === 0) return 0
   let applied = 0
   const tables = [...SYNC_TABLES.map((t) => db.table(t.name)), db.tombstones]
   await withoutTracking(db, tables, async () => {
     for (const change of changes) {
+      // Si se canceló a mitad, la transacción se aborta: no queda ningún cambio aplicado.
+      check()
       const pk = PK_OF[change.tbl]
       // Tabla desconocida (un servidor más nuevo que esta versión de la app) o registro mal formado: se ignora.
       if (!pk || (change.data !== null && change.data[pk] !== change.id)) continue
@@ -153,16 +155,48 @@ async function applyRemote(db: GymTrackDB, changes: SyncChange[]): Promise<numbe
 }
 
 let running: Promise<SyncResult> | null = null
+let controller: AbortController | null = null
+/** Cada cancelación la incrementa: una sincronización antigua deja de escribir en cuanto cambia. */
+let generation = 0
+
+/**
+ * Cancela la sincronización en curso y espera a que termine, para que al volver no quede ninguna
+ * escritura pendiente. Después se puede lanzar otra sincronización con normalidad.
+ */
+export async function cancelSync(): Promise<void> {
+  generation++
+  controller?.abort()
+  const current = running
+  if (current) await current.catch(() => undefined)
+}
 
 /** Una sincronización completa. Si ya hay una en marcha se espera a esa (no se lanzan dos a la vez). */
 export function runSync(db: GymTrackDB, transport: Transport, userId: string, storage: SyncStorage): Promise<SyncResult> {
-  running ??= doSync(db, transport, userId, storage).finally(() => {
-    running = null
-  })
+  if (!running) {
+    const expected = generation
+    const abort = new AbortController()
+    controller = abort
+    running = doSync(db, transport, userId, storage, expected, abort.signal).finally(() => {
+      running = null
+      if (controller === abort) controller = null
+    })
+  }
   return running
 }
 
-async function doSync(db: GymTrackDB, transport: Transport, userId: string, storage: SyncStorage): Promise<SyncResult> {
+async function doSync(
+  db: GymTrackDB,
+  transport: Transport,
+  userId: string,
+  storage: SyncStorage,
+  expected: number,
+  signal: AbortSignal,
+): Promise<SyncResult> {
+  const check = () => {
+    if (expected !== generation || signal.aborted) throw new SyncError('cancelled', 'Sincronización cancelada.')
+  }
+
+  check()
   const state = loadState(storage, userId)
   const startedAt = Date.now()
   const initial = !state.initialDone
@@ -172,24 +206,31 @@ async function doSync(db: GymTrackDB, transport: Transport, userId: string, stor
   let received = 0
   let hasMore = false
   for (const chunk of chunked(outgoing.changes)) {
-    const response = await transport({ cursor, changes: chunk })
-    received += await applyRemote(db, response.changes)
+    check()
+    const response = await transport({ cursor, changes: chunk }, signal)
+    check()
+    received += await applyRemote(db, response.changes, check)
     cursor = response.cursor
     hasMore = response.hasMore
   }
   while (hasMore) {
-    const response = await transport({ cursor, changes: [] })
-    received += await applyRemote(db, response.changes)
+    check()
+    const response = await transport({ cursor, changes: [] }, signal)
+    check()
+    received += await applyRemote(db, response.changes, check)
     cursor = response.cursor
     hasMore = response.hasMore
   }
 
   // Éxito: se retiran las lápidas enviadas (si no se volvió a borrar algo con el mismo id entretanto) y se avanza el estado.
   for (const t of outgoing.sentTombstones) {
+    check()
     const now = await db.tombstones.get([t.tbl, t.id])
     if (now && now.at === t.at) await db.tombstones.delete([t.tbl, t.id])
   }
+  check()
   if (outgoing.staleTombstones.length) await db.tombstones.bulkDelete(outgoing.staleTombstones)
+  check()
   storage.set(stateKey(userId), JSON.stringify({ cursor, watermark: startedAt, initialDone: true } satisfies State))
 
   return { sent: outgoing.changes.length, received, initial }

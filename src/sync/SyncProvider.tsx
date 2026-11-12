@@ -46,6 +46,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setReady(true)
       return true
     } catch (error) {
+      // La cancelación la provoca el cierre de sesión: no es un error que haya que mostrar.
+      if (error instanceof SyncError && error.kind === 'cancelled') return false
       const { status, message } = messageFor(error)
       setState((s) => ({ ...s, status, error: message }))
       if (error instanceof SyncError && error.kind === 'auth') void recheck()

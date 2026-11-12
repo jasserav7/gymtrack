@@ -2,7 +2,7 @@ import { SyncError, type SyncStorage, type Transport } from './engine'
 import type { SyncResponse } from './protocol'
 
 /** Transporte real: POST /api/sync con la cookie de sesión. */
-export const httpTransport: Transport = async (request) => {
+export const httpTransport: Transport = async (request, signal) => {
   let response: Response
   try {
     response = await fetch('/api/sync', {
@@ -10,13 +10,20 @@ export const httpTransport: Transport = async (request) => {
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
+      signal,
     })
-  } catch {
+  } catch (error) {
+    // Abortar es una cancelación deliberada (cerrar sesión), no un fallo de red.
+    if (signal?.aborted || (error as { name?: string } | null)?.name === 'AbortError') {
+      throw new SyncError('cancelled', 'Sincronización cancelada.')
+    }
     throw new SyncError('offline', 'Sin conexión con el servidor.')
   }
   if (response.status === 401) throw new SyncError('auth', 'La sesión venció.')
   if (!response.ok) throw new SyncError('server', 'El servidor no pudo sincronizar. Se reintentará.')
   const data = (await response.json().catch(() => null)) as SyncResponse | null
+  // La señal puede abortar mientras se lee el cuerpo: eso también es una cancelación, no un error del servidor.
+  if (signal?.aborted) throw new SyncError('cancelled', 'Sincronización cancelada.')
   if (!data || !Array.isArray(data.changes) || typeof data.cursor !== 'number') throw new SyncError('server', 'Respuesta no válida del servidor.')
   return data
 }
