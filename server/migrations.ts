@@ -55,6 +55,8 @@ export const MIGRATIONS: Migration[] = [
     id: '003_email_tokens',
     statements: [
       `ALTER TABLE users ADD COLUMN email_verified_at timestamptz`,
+      // Decisión del dueño: las cuentas que ya existían (él y sus amigos) cuentan como verificadas.
+      `UPDATE users SET email_verified_at = now()`,
       // Enlaces de un solo uso (verificar correo / restablecer contraseña). Solo se guarda el hash SHA-256 del token.
       `CREATE TABLE email_tokens (
          token_hash text PRIMARY KEY,
