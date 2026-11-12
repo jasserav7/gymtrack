@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { deleteAccount, login, logout, me, register, type AuthOutcome, type AuthUser } from './authApi'
 import { wipeDeviceData } from './deviceData'
+import {
+  browserPendingStorage,
+  closeSession,
+  isLogoutPending,
+  PENDING_LOGOUT_MESSAGE,
+  resolvePendingLogout,
+} from './pendingLogout'
 import { AuthContext, type AuthState } from './AuthContext'
 
 const USER_KEY = 'gymtrack:user'
+const pendingStorage = browserPendingStorage()
 /** Cada cuánto se vuelve a comprobar la sesión al regresar a la app. */
 const RECHECK_MS = 5 * 60 * 1000
 
@@ -36,6 +44,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Pick<AuthState, 'status' | 'user' | 'offline'>>({ status: 'loading', user: null, offline: false })
 
   const check = useCallback(async () => {
+    // Mientras haya un cierre pendiente no se consulta /me: aunque la cookie siga viva, el usuario
+    // ha pedido salir y no debe volver a entrar solo porque el servidor lo reconozca.
+    if (isLogoutPending(pendingStorage)) {
+      const closed = await resolvePendingLogout(pendingStorage, logout)
+      cacheUser(null)
+      setState({ status: 'anonymous', user: null, offline: !closed })
+      return
+    }
     const result = await me()
     if (result.kind === 'user') {
       cacheUser(result.user)
@@ -79,15 +95,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(
     () => ({
       ...state,
-      signIn: async (email, password) => finish(await login(email, password)),
-      signUp: async (email, password) => finish(await register(email, password)),
+      signIn: async (email, password) => {
+        // Si quedó un cierre a medias, primero se termina (o se avisa de que hace falta conexión).
+        if (!(await resolvePendingLogout(pendingStorage, logout))) return PENDING_LOGOUT_MESSAGE
+        return finish(await login(email, password))
+      },
+      signUp: async (email, password) => {
+        if (!(await resolvePendingLogout(pendingStorage, logout))) return PENDING_LOGOUT_MESSAGE
+        return finish(await register(email, password))
+      },
       recheck: check,
       signOut: async (options) => {
         const id = state.user?.id
-        await logout()
+        // La marca se guarda antes de la petición: si no hay conexión, se reintentará al volver.
+        const closed = await closeSession(pendingStorage, logout)
         cacheUser(null)
         // Primero se desmonta la app (pantalla de acceso) y después se borran los datos: así no se ve el onboarding un instante.
-        setState({ status: 'anonymous', user: null, offline: false })
+        setState({ status: 'anonymous', user: null, offline: !closed })
         if (id && !options?.keepData) await wipeDeviceData(id)
       },
       deleteAccount: async (password) => {

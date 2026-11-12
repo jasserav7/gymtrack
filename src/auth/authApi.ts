@@ -37,8 +37,10 @@ async function authenticate(path: string, email: string, password: string): Prom
 export const register = (email: string, password: string) => authenticate('/api/auth/register', email, password)
 export const login = (email: string, password: string) => authenticate('/api/auth/login', email, password)
 
-export async function logout(): Promise<void> {
-  await send('/api/auth/logout', 'POST', {})
+/** Cierra la sesión en el servidor. Devuelve false si no se pudo (la cookie sigue válida). */
+export async function logout(): Promise<boolean> {
+  const res = await send('/api/auth/logout', 'POST', {})
+  return res !== null && res.ok
 }
 
 /** Elimina la cuenta y todos sus datos del servidor. Exige la contraseña. Devuelve el mensaje de error o null. */
