@@ -1,0 +1,218 @@
+import { PGlite } from '@electric-sql/pglite'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { handleForgotPassword, handleResendVerification, handleResetPassword, handleVerifyEmail } from './accountEmail.ts'
+import { handleLogin, handleMe, handleRegister } from './authHandlers.ts'
+import { setDb, type Db } from './db.ts'
+import { setMailer, type Mail } from './mailer.ts'
+import { migrate } from './migrations.ts'
+import { SESSION_COOKIE } from './sessions.ts'
+
+const pg = new PGlite()
+const db: Db = { query: async (text, params) => (await pg.query(text, params as unknown[])).rows as never }
+const ORIGIN = 'https://gymtrack.test'
+const PASSWORD = 'clave-larga-segura-1'
+const NEW_PASSWORD = 'otra-clave-nueva-2'
+
+let outbox: Mail[] = []
+
+function post(path: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`${ORIGIN}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-real-ip': '1.2.3.4', ...headers },
+    body: JSON.stringify(body),
+  })
+}
+
+const cookieOf = (res: Response) => (res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`)) ?? '').split(';')[0]!
+const register = (email: string, headers?: Record<string, string>) => handleRegister(post('/api/auth/register', { email, password: PASSWORD }, headers))
+const login = (email: string, password: string) => handleLogin(post('/api/auth/login', { email, password }))
+const forgot = (email: unknown, headers?: Record<string, string>) => handleForgotPassword(post('/api/auth/forgot', { email }, headers))
+const reset = (token: unknown, password: unknown, headers?: Record<string, string>) => handleResetPassword(post('/api/auth/reset', { token, password }, headers))
+const verify = (token: unknown) => handleVerifyEmail(post('/api/auth/verify', { token }))
+const me = async (cookie: string) =>
+  ((await (await handleMe(new Request(`${ORIGIN}/api/auth/me`, { headers: { cookie } }))).json()) as { user: { emailVerified: boolean } }).user
+
+/** Token del último correo enviado (sale del enlace). */
+const lastToken = () => /token=([\w-]+)/.exec(outbox.at(-1)?.text ?? '')?.[1] ?? ''
+
+beforeAll(async () => {
+  setDb(db)
+  await migrate(db)
+  setMailer(async (mail) => void outbox.push(mail))
+})
+afterAll(() => {
+  setDb(undefined)
+  setMailer(undefined)
+})
+beforeEach(async () => {
+  outbox = []
+  await pg.query('DELETE FROM sessions')
+  await pg.query('DELETE FROM users')
+  await pg.query('DELETE FROM auth_attempts')
+})
+
+describe('verificar correo', () => {
+  it('el registro envía un enlace y al abrirlo la cuenta queda verificada', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0]!.to).toBe('ana@correo.com')
+    expect(outbox[0]!.text).toContain(`${ORIGIN}/verificar?token=`)
+    expect((await me(cookie)).emailVerified).toBe(false)
+
+    expect((await verify(lastToken())).status).toBe(200)
+    expect((await me(cookie)).emailVerified).toBe(true)
+  })
+
+  it('el enlace sirve una sola vez y de él solo se guarda el hash', async () => {
+    await register('ana@correo.com')
+    const token = lastToken()
+    const [row] = (await pg.query<{ token_hash: string }>('SELECT token_hash FROM email_tokens')).rows
+    expect(row!.token_hash).not.toBe(token)
+    expect(row!.token_hash).toMatch(/^[0-9a-f]{64}$/)
+    expect((await verify(token)).status).toBe(200)
+    expect((await verify(token)).status).toBe(400)
+  })
+
+  it('rechaza tokens inventados, vencidos o de otro tipo', async () => {
+    await register('ana@correo.com')
+    const token = lastToken()
+    expect((await verify('inventado-inventado-inventado')).status).toBe(400)
+    expect((await verify(123)).status).toBe(400)
+    await pg.query(`UPDATE email_tokens SET expires_at = now() - interval '1 minute'`)
+    expect((await verify(token)).status).toBe(400)
+    // Un enlace de verificar no sirve para restablecer la contraseña.
+    await register('beto@correo.com', { 'x-real-ip': '9.9.9.9' })
+    expect((await reset(lastToken(), NEW_PASSWORD)).status).toBe(400)
+  })
+
+  it('reenviar exige sesión, avisa si ya está verificada y limita a 3 por hora', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    const resend = () => handleResendVerification(post('/api/auth/resend-verification', {}, { cookie }))
+    expect((await handleResendVerification(post('/api/auth/resend-verification', {}))).status).toBe(401)
+
+    outbox = []
+    expect((await resend()).status).toBe(200)
+    expect((await resend()).status).toBe(200)
+    expect((await resend()).status).toBe(200)
+    expect((await resend()).status).toBe(429)
+    expect(outbox).toHaveLength(3)
+
+    // Solo vale el último enlace.
+    const first = /token=([\w-]+)/.exec(outbox[0]!.text)![1]!
+    expect((await verify(first)).status).toBe(400)
+    expect((await verify(lastToken())).status).toBe(200)
+    expect(await (await resend()).json()).toEqual({ ok: true, alreadyVerified: true })
+  })
+
+  it('si el envío falla, el registro se completa igual', async () => {
+    setMailer(async () => {
+      throw new Error('Brevo caído')
+    })
+    const res = await register('ana@correo.com')
+    setMailer(async (mail) => void outbox.push(mail))
+    expect(res.status).toBe(201)
+  })
+})
+
+describe('olvidé mi contraseña', () => {
+  beforeEach(async () => {
+    await register('ana@correo.com')
+    outbox = []
+    await pg.query('DELETE FROM auth_attempts')
+  })
+
+  it('responde igual exista o no la cuenta y solo envía a las que existen', async () => {
+    const known = await forgot('Ana@Correo.com')
+    const unknown = await forgot('nadie@correo.com')
+    expect(known.status).toBe(200)
+    expect(await known.json()).toEqual(await unknown.json())
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0]!.to).toBe('ana@correo.com')
+    expect(outbox[0]!.text).toContain(`${ORIGIN}/restablecer?token=`)
+  })
+
+  it('rechaza correos inválidos y peticiones de otro sitio', async () => {
+    expect((await forgot('no-es-correo')).status).toBe(400)
+    expect((await forgot('ana@correo.com', { origin: 'https://malo.example' })).status).toBe(403)
+    expect(outbox).toHaveLength(0)
+  })
+
+  it('no manda más de 3 correos por hora a la misma dirección, sin delatarlo', async () => {
+    for (let i = 0; i < 5; i++) expect((await forgot('ana@correo.com')).status).toBe(200)
+    expect(outbox).toHaveLength(3)
+  })
+
+  it('limita las peticiones por IP', async () => {
+    for (let i = 0; i < 10; i++) await forgot(`u${i}@correo.com`)
+    expect((await forgot('otro@correo.com')).status).toBe(429)
+  })
+})
+
+describe('restablecer contraseña', () => {
+  let oldCookie = ''
+  beforeEach(async () => {
+    oldCookie = cookieOf(await register('ana@correo.com'))
+    outbox = []
+    await pg.query('DELETE FROM auth_attempts')
+    await forgot('ana@correo.com')
+  })
+
+  it('cambia la clave, cierra las sesiones abiertas y verifica el correo', async () => {
+    expect((await reset(lastToken(), NEW_PASSWORD)).status).toBe(200)
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(401)
+    const fresh = await login('ana@correo.com', NEW_PASSWORD)
+    expect(fresh.status).toBe(200)
+    expect((await handleMe(new Request(`${ORIGIN}/api/auth/me`, { headers: { cookie: oldCookie } }))).status).toBe(401)
+    expect((await me(cookieOf(fresh))).emailVerified).toBe(true)
+    const [row] = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows
+    expect(row!.password_hash.startsWith('$argon2id$')).toBe(true)
+  })
+
+  it('el enlace sirve una sola vez', async () => {
+    const token = lastToken()
+    expect((await reset(token, NEW_PASSWORD)).status).toBe(200)
+    expect((await reset(token, 'una-clave-distinta-3')).status).toBe(400)
+    expect((await login('ana@correo.com', NEW_PASSWORD)).status).toBe(200)
+  })
+
+  it('una contraseña floja se rechaza sin gastar el enlace', async () => {
+    const token = lastToken()
+    expect((await reset(token, 'corta')).status).toBe(400)
+    expect((await reset(token, 'ana@correo.com')).status).toBe(400)
+    expect((await reset(token, NEW_PASSWORD)).status).toBe(200)
+  })
+
+  it('un enlace vencido o inventado no sirve', async () => {
+    const token = lastToken()
+    expect((await reset('inventado-inventado-inventado', NEW_PASSWORD)).status).toBe(400)
+    await pg.query(`UPDATE email_tokens SET expires_at = now() - interval '1 minute'`)
+    expect((await reset(token, NEW_PASSWORD)).status).toBe(400)
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(200)
+  })
+
+  it('pedir otro correo invalida el enlace anterior', async () => {
+    const first = lastToken()
+    await forgot('ana@correo.com')
+    expect(lastToken()).not.toBe(first)
+    expect((await reset(first, NEW_PASSWORD)).status).toBe(400)
+    expect((await reset(lastToken(), NEW_PASSWORD)).status).toBe(200)
+  })
+
+  it('levanta el bloqueo por intentos fallidos', async () => {
+    for (let i = 0; i < 5; i++) await login('ana@correo.com', 'incorrecta-incorrecta')
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(429)
+    await reset(lastToken(), NEW_PASSWORD)
+    expect((await login('ana@correo.com', NEW_PASSWORD)).status).toBe(200)
+  })
+
+  it('bloquea a quien prueba muchos enlaces falsos y rechaza otro sitio', async () => {
+    expect((await reset(lastToken(), NEW_PASSWORD, { origin: 'https://malo.example' })).status).toBe(403)
+    for (let i = 0; i < 20; i++) await reset(`falso-falso-falso-falso-${i}`, NEW_PASSWORD, { 'x-real-ip': '7.7.7.7' })
+    expect((await reset(lastToken(), NEW_PASSWORD, { 'x-real-ip': '7.7.7.7' })).status).toBe(429)
+  })
+
+  it('al borrar la cuenta se borran sus enlaces', async () => {
+    await pg.query('DELETE FROM users')
+    expect((await pg.query('SELECT 1 FROM email_tokens')).rows).toHaveLength(0)
+  })
+})

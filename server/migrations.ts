@@ -51,6 +51,23 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX records_user_seq_idx ON records (user_id, seq)`,
     ],
   },
+  {
+    id: '003_email_tokens',
+    statements: [
+      `ALTER TABLE users ADD COLUMN email_verified_at timestamptz`,
+      // Enlaces de un solo uso (verificar correo / restablecer contraseña). Solo se guarda el hash SHA-256 del token.
+      `CREATE TABLE email_tokens (
+         token_hash text PRIMARY KEY,
+         user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         purpose text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+         email text NOT NULL,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         expires_at timestamptz NOT NULL,
+         used_at timestamptz
+       )`,
+      `CREATE INDEX email_tokens_user_idx ON email_tokens (user_id, purpose)`,
+    ],
+  },
 ]
 
 /** Aplica las migraciones pendientes y devuelve los ids que aplicó. */

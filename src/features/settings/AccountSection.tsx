@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../auth/AuthContext'
+import { resendVerification } from '../../auth/authApi'
 import { Modal } from '../../components/Modal'
 import { repos } from '../../hooks/data'
 import { useSync } from '../../sync/SyncContext'
@@ -16,11 +17,19 @@ type Dialog = { kind: 'logout'; unsynced: boolean; active: boolean } | { kind: '
 
 /** Cuenta con la que se inició sesión, estado de la sincronización, cierre de sesión y eliminación de la cuenta. */
 export function AccountSection() {
-  const { user, offline, signOut } = useAuth()
+  const { user, offline, signOut, recheck } = useAuth()
   const { status, lastSyncAt, error, syncNow } = useSync()
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [mailState, setMailState] = useState<{ busy: boolean; message?: string; failed?: boolean }>({ busy: false })
   if (!user) return null
+
+  const resend = async () => {
+    setMailState({ busy: true })
+    const r = await resendVerification()
+    if (r.ok && r.alreadyVerified) return void (await recheck())
+    setMailState(r.ok ? { busy: false, message: 'Te enviamos un correo. Abre el enlace y vuelve aquí.' } : { busy: false, message: r.error, failed: true })
+  }
 
   // Al cerrar sesión se borran los datos de este dispositivo: antes se comprueba que todo esté en la cuenta.
   const logOut = async () => {
@@ -40,6 +49,24 @@ export function AccountSection() {
       <p className="text-sm text-zinc-300">
         Sesión iniciada como <strong className="break-all text-zinc-100">{user.email}</strong>
       </p>
+      {user.emailVerified === false && !offline && (
+        <div className="space-y-2 rounded-lg bg-zinc-950 p-3 text-sm">
+          <p className="text-amber-300">Falta confirmar tu correo. Sin eso no podrías recuperar la cuenta si olvidas la contraseña.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn" disabled={mailState.busy} onClick={() => void resend()}>
+              {mailState.busy ? 'Enviando…' : 'Reenviar correo'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void recheck()}>
+              Ya lo confirmé
+            </button>
+          </div>
+          {mailState.message && (
+            <p role={mailState.failed ? 'alert' : 'status'} className={mailState.failed ? 'text-amber-300' : 'text-zinc-300'}>
+              {mailState.message}
+            </p>
+          )}
+        </div>
+      )}
       {offline && (
         <p role="status" className="text-sm text-amber-300">
           Sin conexión con el servidor: se usa tu última sesión.

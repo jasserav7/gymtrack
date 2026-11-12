@@ -3,6 +3,8 @@
 export interface AuthUser {
   id: string
   email: string
+  /** Ausente en copias antiguas guardadas en el dispositivo. */
+  emailVerified?: boolean
 }
 
 export type AuthOutcome = { ok: true; user: AuthUser } | { ok: false; error: string }
@@ -56,3 +58,23 @@ export async function me(): Promise<MeOutcome> {
   const data = (await res.json().catch(() => null)) as { user?: AuthUser } | null
   return data?.user ? { kind: 'user', user: data.user } : { kind: 'anonymous' }
 }
+
+type Result = { ok: true } | { ok: false; error: string }
+
+async function simple(path: string, body: unknown, fallback: string): Promise<Result & { alreadyVerified?: boolean }> {
+  const res = await send(path, 'POST', body)
+  if (!res) return { ok: false, error: NETWORK_ERROR }
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; alreadyVerified?: boolean } | null
+  if (res.ok && data?.ok) return { ok: true, alreadyVerified: data.alreadyVerified }
+  return { ok: false, error: data?.error ?? fallback }
+}
+
+/** Pide el correo para restablecer la contraseña. El servidor responde igual exista o no la cuenta. */
+export const requestPasswordReset = (email: string) => simple('/api/auth/forgot', { email }, 'No se pudo enviar el correo. Inténtalo de nuevo.')
+
+export const resetPassword = (token: string, password: string) =>
+  simple('/api/auth/reset', { token, password }, 'No se pudo cambiar la contraseña. Inténtalo de nuevo.')
+
+export const verifyEmail = (token: string) => simple('/api/auth/verify', { token }, 'No se pudo verificar el correo. Inténtalo de nuevo.')
+
+export const resendVerification = () => simple('/api/auth/resend-verification', {}, 'No se pudo enviar el correo. Inténtalo de nuevo.')

@@ -11,7 +11,9 @@ function cachedUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(USER_KEY)
     const value = raw ? (JSON.parse(raw) as Partial<AuthUser>) : null
-    return value && typeof value.id === 'string' && typeof value.email === 'string' ? { id: value.id, email: value.email } : null
+    return value && typeof value.id === 'string' && typeof value.email === 'string'
+      ? { id: value.id, email: value.email, emailVerified: value.emailVerified === true }
+      : null
   } catch {
     return null
   }

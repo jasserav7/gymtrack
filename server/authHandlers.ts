@@ -1,4 +1,5 @@
 // Endpoints de cuenta: registro, inicio y cierre de sesión, y "quién soy".
+import { sendVerificationEmail } from './accountEmail.ts'
 import { getDb } from './db.ts'
 import { clientIp, crossSite, fail, json, noContent, readJson } from './http.ts'
 import { hashPassword, normalizeEmail, passwordError, verifyDummy, verifyPassword } from './passwords.ts'
@@ -35,8 +36,10 @@ export async function handleRegister(request: Request): Promise<Response> {
   const user = rows[0]
   if (!user) return fail(409, 'Ya existe una cuenta con ese correo. Prueba a iniciar sesión.')
 
+  // Si el correo falla, el registro igual se completa: desde Ajustes se puede reenviar.
+  await sendVerificationEmail(db, request, { id: user.id, email })
   const token = await createSession(db, user.id)
-  return json({ user: { id: user.id, email } }, 201, [sessionCookie(token, request)])
+  return json({ user: { id: user.id, email, emailVerified: false } }, 201, [sessionCookie(token, request)])
 }
 
 export async function handleLogin(request: Request): Promise<Response> {
@@ -56,8 +59,8 @@ export async function handleLogin(request: Request): Promise<Response> {
     return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
   }
 
-  const rows = await db.query<{ id: string; email: string; password_hash: string }>(
-    `SELECT id, email, password_hash FROM users WHERE email = $1`,
+  const rows = await db.query<{ id: string; email: string; password_hash: string; verified: boolean }>(
+    `SELECT id, email, password_hash, email_verified_at IS NOT NULL AS verified FROM users WHERE email = $1`,
     [email],
   )
   const user = rows[0]
@@ -71,7 +74,7 @@ export async function handleLogin(request: Request): Promise<Response> {
 
   await clearAttempts(db, emailBucket)
   const token = await createSession(db, user.id)
-  return json({ user: { id: user.id, email: user.email } }, 200, [sessionCookie(token, request)])
+  return json({ user: { id: user.id, email: user.email, emailVerified: user.verified } }, 200, [sessionCookie(token, request)])
 }
 
 export async function handleLogout(request: Request): Promise<Response> {

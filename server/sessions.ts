@@ -8,6 +8,7 @@ export const SESSION_DAYS = 30
 export interface AuthUser {
   id: string
   email: string
+  emailVerified: boolean
 }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -26,11 +27,11 @@ export async function createSession(db: Db, userId: string): Promise<string> {
 
 export async function userForToken(db: Db, token: string | undefined): Promise<AuthUser | null> {
   if (!token) return null
-  const rows = await db.query<{ id: string; email: string }>(
-    `SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+  const rows = await db.query<{ id: string; email: string; verified: boolean }>(
+    `SELECT u.id, u.email, u.email_verified_at IS NOT NULL AS verified FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [sha256(token)],
   )
-  return rows[0] ? { id: rows[0].id, email: rows[0].email } : null
+  return rows[0] ? { id: rows[0].id, email: rows[0].email, emailVerified: rows[0].verified } : null
 }
 
 export async function deleteSession(db: Db, token: string | undefined): Promise<void> {

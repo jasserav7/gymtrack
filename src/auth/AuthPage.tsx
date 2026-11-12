@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { useAuth } from './AuthContext'
+import { requestPasswordReset } from './authApi'
 
 type Mode = 'login' | 'register'
 
@@ -16,6 +17,7 @@ export function AuthPage() {
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
   const register = mode === 'register'
 
@@ -36,6 +38,8 @@ export function AuthPage() {
     setMode(next)
     setError(null)
   }
+
+  if (forgot) return <ForgotPassword initialEmail={email} onBack={() => setForgot(false)} />
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
@@ -98,6 +102,11 @@ export function AuthPage() {
               {show ? 'Ocultar' : 'Mostrar'}
             </button>
           </div>
+          {!register && (
+            <button type="button" className="mt-2 cursor-pointer text-sm font-medium text-emerald-400 underline-offset-2 hover:underline" onClick={() => setForgot(true)}>
+              ¿Olvidaste tu contraseña?
+            </button>
+          )}
           {register && (
             <p id="auth-password-hint" className="mt-1 text-xs text-zinc-400">
               Mínimo {MIN_PASSWORD} caracteres. Se guarda como un hash seguro: nadie puede leerla.
@@ -124,6 +133,78 @@ export function AuthPage() {
       <p className="text-center text-xs text-zinc-400">
         Una vez iniciada la sesión, la app sigue funcionando sin internet.
       </p>
+    </main>
+  )
+}
+
+function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!EMAIL.test(email.trim())) return setError('Escribe un correo válido.')
+    setError(null)
+    setBusy(true)
+    const r = await requestPasswordReset(email.trim())
+    setBusy(false)
+    if (r.ok) setSent(true)
+    else setError(r.error)
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
+      <header>
+        <h1 className="text-3xl font-bold text-emerald-400">GymTrack</h1>
+        <p className="mt-1 text-zinc-400">Recupera el acceso a tu cuenta.</p>
+      </header>
+
+      {sent ? (
+        <section className="card space-y-3" aria-live="polite">
+          <h2 className="text-lg font-semibold">Revisa tu correo</h2>
+          <p className="text-sm text-zinc-300">
+            Si hay una cuenta con <strong className="break-all text-zinc-100">{email.trim()}</strong>, te enviamos un enlace para elegir una contraseña nueva.
+            Caduca en 30 minutos. Si no lo ves, mira en spam.
+          </p>
+          <button type="button" className="btn btn-primary w-full" onClick={onBack}>
+            Volver a iniciar sesión
+          </button>
+        </section>
+      ) : (
+        <form className="card space-y-4" onSubmit={(e) => void submit(e)} noValidate>
+          <div>
+            <label htmlFor="forgot-email" className="label">
+              Correo de tu cuenta
+            </label>
+            <input
+              id="forgot-email"
+              type="email"
+              className="input"
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={error !== null}
+            />
+          </div>
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+            {busy ? 'Enviando…' : 'Enviar enlace'}
+          </button>
+          <button type="button" className="btn btn-ghost w-full" onClick={onBack}>
+            Volver
+          </button>
+        </form>
+      )}
     </main>
   )
 }

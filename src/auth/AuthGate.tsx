@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { repos } from '../hooks/data'
 import { AuthPage } from './AuthPage'
+import { readEmailLink } from './emailLink'
+import { EmailLinkPage } from './EmailLinkPage'
 import { useAuth } from './AuthContext'
 import type { AuthUser } from './authApi'
 
@@ -37,6 +39,9 @@ function Splash() {
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status, user } = useAuth()
+  // Enlaces de los correos (restablecer contraseña / confirmar correo): funcionan con o sin sesión.
+  const [emailLink] = useState(readEmailLink)
+  if (emailLink) return <EmailLinkPage link={emailLink} />
   if (status === 'loading') return <Splash />
   if (status === 'anonymous' || !user) return <AuthPage />
   return <OwnerCheck user={user}>{children}</OwnerCheck>
