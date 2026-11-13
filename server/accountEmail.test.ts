@@ -46,6 +46,7 @@ afterAll(() => {
 })
 beforeEach(async () => {
   outbox = []
+  setMailer(async (mail) => void outbox.push(mail))
   await pg.query('DELETE FROM sessions')
   await pg.query('DELETE FROM users')
   await pg.query('DELETE FROM auth_attempts')
@@ -257,5 +258,54 @@ describe('restablecer contraseña', () => {
   it('al borrar la cuenta se borran sus enlaces', async () => {
     await pg.query('DELETE FROM users')
     expect((await pg.query('SELECT 1 FROM email_tokens')).rows).toHaveLength(0)
+  })
+})
+
+describe('tope global de correos', () => {
+  const fill = (bucket: string, count: number) =>
+    pg.query(
+      `INSERT INTO rate_counters (bucket, window_start, count) VALUES ($1, now(), $2)
+       ON CONFLICT (bucket) DO UPDATE SET window_start = now(), count = $2`,
+      [bucket, count],
+    )
+
+  it('al agotarse el presupuesto global el registro no envía correo, pero la cuenta se crea', async () => {
+    await fill('mail:global:day', 999)
+    expect((await register('beto@correo.com')).status).toBe(201)
+    expect(outbox).toHaveLength(0)
+  })
+
+  it('el correo de restablecer conserva su margen aunque el de verificación esté agotado', async () => {
+    await register('ana@correo.com')
+    expect(outbox).toHaveLength(1)
+    await fill('mail:verify:day', 999)
+
+    expect((await register('beto@correo.com')).status).toBe(201)
+    expect(outbox).toHaveLength(1) // el registro no pudo enviar
+
+    expect((await forgot('ana@correo.com')).status).toBe(200)
+    expect(outbox).toHaveLength(2) // el restablecimiento sí
+    expect(outbox[1]!.to).toBe('ana@correo.com')
+  })
+
+  it('reenviar verificación avisa cuando el tope lo impide', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    await fill('mail:verify:day', 999)
+    const res = await handleResendVerification(
+      post('/api/auth/resend-verification', {}, { cookie, 'x-real-ip': '9.9.9.9' }),
+    )
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toMatch(/más correos/)
+  })
+
+  it('si Brevo falla, el turno no se gasta', async () => {
+    setMailer(async () => {
+      throw new Error('Brevo caído')
+    })
+    expect((await register('ana@correo.com')).status).toBe(201)
+    const counts = (
+      await pg.query<{ count: string }>(`SELECT count::text FROM rate_counters WHERE bucket LIKE 'mail:%'`)
+    ).rows
+    expect(counts.every((c) => c.count === '0')).toBe(true)
   })
 })

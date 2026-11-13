@@ -5,7 +5,7 @@ import { getDb, type Db } from './db.ts'
 import { clientIp, crossSite, fail, json, readJson } from './http.ts'
 import { sendMail } from './mailer.ts'
 import { hashPassword, normalizeEmail, passwordError } from './passwords.ts'
-import { hashKey, isLimited, recordAttempt, resetBucket } from './rateLimit.ts'
+import { hashKey, isLimited, recordAttempt, refundSlot, resetBucket, takeSlot } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken, type AuthUser } from './sessions.ts'
 
 const HOUR = 3600
@@ -15,7 +15,14 @@ const FORGOT_PER_EMAIL_PER_HOUR = 3
 const RESEND_PER_USER_PER_HOUR = 3
 const BAD_LINKS_PER_IP = 20
 
+// Brevo gratis permite ~300 correos/día. Se deja margen y se reserva una parte para restablecer contraseña:
+// un pico de registros no debe dejar a nadie sin poder recuperar su cuenta.
+const MAIL_GLOBAL_PER_DAY = 240
+const MAIL_VERIFY_PER_DAY = 140
+const DAY = 24 * 60 * 60
+
 const TOO_MANY = 'Demasiados intentos. Espera un rato e inténtalo de nuevo.'
+const MAIL_CAPPED = 'No podemos enviar más correos ahora. Inténtalo más tarde.'
 const BAD_LINK = 'El enlace no es válido o ya caducó. Pide uno nuevo.'
 
 /** Base de los enlaces: APP_URL si está definida (producción); si no, el origen de la petición (desarrollo). */
@@ -23,10 +30,30 @@ function appUrl(request: Request): string {
   return (process.env.APP_URL || new URL(request.url).origin).replace(/\/$/, '')
 }
 
-/** Manda el correo de verificación. Devuelve false si no se pudo enviar. */
-export async function sendVerificationEmail(db: Db, request: Request, user: Pick<AuthUser, 'id' | 'email'>): Promise<boolean> {
+/** Manda el correo de verificación. Devuelve si se envió, si el tope global lo impidió o si Brevo falló. */
+export type VerificationSend = 'sent' | 'capped' | 'failed'
+
+async function takeMailSlot(db: Db, kind: 'verify' | 'reset'): Promise<boolean> {
+  if (!(await takeSlot(db, 'mail:global:day', MAIL_GLOBAL_PER_DAY, DAY))) return false
+  if (kind === 'verify' && !(await takeSlot(db, 'mail:verify:day', MAIL_VERIFY_PER_DAY, DAY))) {
+    await refundSlot(db, 'mail:global:day')
+    return false
+  }
+  return true
+}
+
+/** Devuelve el turno si el envío falló: un error de Brevo no debe gastar el presupuesto del día. */
+async function refundMailSlot(db: Db, kind: 'verify' | 'reset'): Promise<void> {
+  await refundSlot(db, 'mail:global:day')
+  if (kind === 'verify') await refundSlot(db, 'mail:verify:day')
+}
+
+export async function sendVerificationEmail(db: Db, request: Request, user: Pick<AuthUser, 'id' | 'email'>): Promise<VerificationSend> {
+  if (!(await takeMailSlot(db, 'verify'))) return 'capped'
   const token = await createEmailToken(db, user.id, 'verify', user.email)
-  return sendMail({ to: user.email, ...verifyEmailMail(`${appUrl(request)}/verificar?token=${token}`) })
+  const sent = await sendMail({ to: user.email, ...verifyEmailMail(`${appUrl(request)}/verificar?token=${token}`) })
+  if (!sent) await refundMailSlot(db, 'verify')
+  return sent ? 'sent' : 'failed'
 }
 
 /**
@@ -54,8 +81,10 @@ export async function handleForgotPassword(request: Request): Promise<Response> 
   const rows = await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [email])
   const user = rows[0]
   if (!user) return generic
+  if (!(await takeMailSlot(db, 'reset'))) return generic
   const token = await createEmailToken(db, user.id, 'reset', email)
-  await sendMail({ to: email, ...resetPasswordMail(`${appUrl(request)}/restablecer?token=${token}`) })
+  const sent = await sendMail({ to: email, ...resetPasswordMail(`${appUrl(request)}/restablecer?token=${token}`) })
+  if (!sent) await refundMailSlot(db, 'reset')
   return generic
 }
 
@@ -127,6 +156,8 @@ export async function handleResendVerification(request: Request): Promise<Respon
   const bucket = `verify-mail:user:${user.id}`
   if (await isLimited(db, bucket, RESEND_PER_USER_PER_HOUR, HOUR)) return fail(429, 'Ya enviamos varios correos. Revisa tu bandeja (y spam) o espera un rato.', { 'Retry-After': String(HOUR) })
   await recordAttempt(db, bucket)
-  if (!(await sendVerificationEmail(db, request, user))) return fail(502, 'No pudimos enviar el correo ahora. Inténtalo en unos minutos.')
+  const result = await sendVerificationEmail(db, request, user)
+  if (result === 'capped') return fail(429, MAIL_CAPPED, { 'Retry-After': String(HOUR) })
+  if (result === 'failed') return fail(502, 'No pudimos enviar el correo ahora. Inténtalo en unos minutos.')
   return json({ ok: true })
 }
