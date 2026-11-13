@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
-/* Inter (variable) autoalojada: solo el subconjunto latino (cubre español) para que funcione sin conexión. */
+/* Geist (variable) autoalojada: solo el subconjunto latino (cubre español) para que funcione sin conexión. */
 @font-face {
-  font-family: 'Inter Variable';
+  font-family: 'Geist Variable';
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  src: url('../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @theme {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
 
   /* Paleta: neutros cálidos (el fondo de la app es #191816) y un dorado de acento (#b18955).
      Se redefinen las escalas `zinc` y `emerald` de Tailwind para que todas las clases existentes
@@ -68,11 +68,9 @@ body {
   margin: 0;
   background: #191816; /* zinc-950 */
   color: #f2efe9; /* zinc-100 */
-  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  /* Inter con sus formas por defecto («a» de dos plantas, «1» con bandera), como la tipografía de referencia.
-     `calt` mantiene los ajustes contextuales (p. ej. la «×» entre cifras). */
+  font-family: var(--font-sans);
+  /* Geist con sus formas por defecto, la tipografía de la referencia de diseño. */
   font-feature-settings: 'calt', 'kern';
-  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   padding-top: env(safe-area-inset-top);
 }
