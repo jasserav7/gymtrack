@@ -14,6 +14,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/icon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
+        // Identidad estable de la app (la usan Chrome y el APK/TWA para saber que es la misma app aunque cambie start_url).
+        id: '/',
+        categories: ['health', 'fitness'],
         name: 'GymTrack',
         short_name: 'GymTrack',
         description: 'Calorías, macros y entrenamiento para tu recomposición corporal.',
