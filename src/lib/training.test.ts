@@ -3,7 +3,10 @@ import type { Exercise, Session, Template } from '../data/types'
 import {
   addExerciseToSession,
   addSessionSet,
+  applyKgToPending,
   arrayMove,
+  beatsWeightRecord,
+  formatKg,
   duplicateTemplate,
   estimatedDurationSec,
   formatDuration,
@@ -157,19 +160,50 @@ describe('sesión anterior y progresión', () => {
 
   const targets = [{ repsMin: 4, repsMax: 5 }, { repsMin: 4, repsMax: 5 }]
 
-  it('sugiere subir peso si se alcanzó el tope en todas las series', () => {
-    const p = suggestProgression([{ kg: 60, reps: 5, done: true }, { kg: 60, reps: 5, done: true }], targets)
-    expect(p?.nextKg).toBe(62.5)
+  const done = (kg: number, reps: number) => ({ kg, reps, done: true })
+
+  it('toca +2,5 kg si se alcanzó el tope en todas las series', () => {
+    const p = suggestProgression([done(60, 5), done(60, 5)], targets)
+    expect(p).toEqual({ lastKg: 60, lastReps: 5, nextKg: 62.5, kind: 'up' })
   })
 
-  it('no sugiere si alguna serie quedó por debajo del tope', () => {
-    expect(suggestProgression([{ kg: 60, reps: 5, done: true }, { kg: 60, reps: 4, done: true }], targets)).toBeNull()
+  it('toca +1,25 kg si solo la serie más pesada llegó al tope y ninguna bajó del mínimo', () => {
+    const p = suggestProgression([done(60, 5), done(60, 4)], targets)
+    expect(p?.kind).toBe('micro')
+    expect(p?.nextKg).toBe(61.25)
   })
 
-  it('no sugiere sin historial o con menos series que el objetivo', () => {
+  it('repite el peso si alguna serie bajó del mínimo o no se llegó al tope', () => {
+    expect(suggestProgression([done(60, 5), done(60, 3)], targets)).toMatchObject({ kind: 'hold', nextKg: 60 })
+    expect(suggestProgression([done(60, 4), done(60, 4)], targets)).toMatchObject({ kind: 'hold', nextKg: 60 })
+  })
+
+  it('con series de distinto peso, parte de la más pesada', () => {
+    const p = suggestProgression([done(80, 8), done(80, 8), done(80, 7), done(77.5, 8)], [{ repsMin: 6, repsMax: 8 }, { repsMin: 6, repsMax: 8 }, { repsMin: 6, repsMax: 8 }, { repsMin: 6, repsMax: 8 }])
+    expect(p).toMatchObject({ lastKg: 80, lastReps: 8, kind: 'micro', nextKg: 81.25 })
+  })
+
+  it('sin objetivo de reps solo repite; sin historial o sin peso no hay sugerencia', () => {
+    expect(suggestProgression([done(60, 9)], [])).toMatchObject({ kind: 'hold', nextKg: 60 })
     expect(suggestProgression(undefined, targets)).toBeNull()
-    expect(suggestProgression([{ kg: 60, reps: 5, done: true }], targets)).toBeNull()
-    expect(suggestProgression([{ kg: 60, reps: 9, done: true }], [])).toBeNull()
+    expect(suggestProgression([done(0, 15)], targets)).toBeNull()
+  })
+
+  it('applyKgToPending cambia solo las series sin hacer del ejercicio indicado', () => {
+    const s = {
+      id: 's', title: 't', startedAt: 0, createdAt: 0, updatedAt: 0,
+      exercises: [{ id: 'e', exerciseId: 'x', restSec: 90, note: '', targets: [], sets: [{ kg: 80, reps: 8, done: true }, { kg: 80, reps: 8, done: false }] }],
+    } as unknown as Session
+    const next = applyKgToPending(s, 0, 82.5)
+    expect(next.exercises[0]!.sets.map((x) => x.kg)).toEqual([80, 82.5])
+  })
+
+  it('formatKg usa coma decimal y beatsWeightRecord exige superar el récord', () => {
+    expect(formatKg(82.5)).toBe('82,5')
+    expect(formatKg(80)).toBe('80')
+    expect(beatsWeightRecord(82.5, 80)).toBe(true)
+    expect(beatsWeightRecord(80, 80)).toBe(false)
+    expect(beatsWeightRecord(82.5, undefined)).toBe(false)
   })
 
   it('estimate1RM (Epley)', () => {

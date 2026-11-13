@@ -421,28 +421,66 @@ export function formatSet(s: Pick<SessionSet, 'kg' | 'reps'>): string {
 
 // ---------- Progresión ----------
 
+/** Salto pequeño de peso (discos de 0,625 kg por lado) para cuando casi se llegó al tope de reps. */
+export const MICRO_STEP_KG = 1.25
+
 export interface Progression {
+  /** Serie más pesada de la sesión anterior. */
+  lastKg: number
+  lastReps: number
+  /** Peso que toca hoy (igual a `lastKg` si no toca subir). */
   nextKg: number
-  message: string
+  /** `up`: tope de reps en todas las series (+2,5 kg). `micro`: la serie pesada llegó al tope (+1,25 kg). `hold`: repetir. */
+  kind: 'up' | 'micro' | 'hold'
+}
+
+const roundKg = (n: number) => Math.round(n * 100) / 100
+
+/** Peso con coma decimal, como se escribe en español: 82,5. */
+export function formatKg(kg: number): string {
+  return String(roundKg(kg)).replace('.', ',')
 }
 
 /**
- * Regla simple: si en la sesión anterior se llegó al tope del rango de reps en todas las
- * series objetivo, sugerir subir el peso. Solo es una sugerencia.
+ * Qué toca hoy a partir de la sesión anterior (solo es una sugerencia):
+ * - tope de reps en todas las series objetivo → +2,5 kg;
+ * - solo la serie más pesada llegó al tope y ninguna bajó del mínimo → +1,25 kg;
+ * - si no, repetir el peso. Sin rangos de reps objetivo (ejercicio suelto) siempre es repetir.
  */
 export function suggestProgression(
   prev: readonly SessionSet[] | undefined,
   targets: readonly TemplateSet[],
 ): Progression | null {
-  if (!prev || prev.length === 0 || targets.length === 0) return null
-  if (prev.length < targets.length) return null
-  const hitAll = targets.every((t, i) => (prev[i]?.reps ?? 0) >= t.repsMax)
-  if (!hitAll) return null
+  if (!prev || prev.length === 0) return null
   const topKg = Math.max(...prev.map((s) => s.kg ?? 0))
-  const nextKg = Math.round((topKg + WEIGHT_STEP_KG) * 100) / 100
+  if (topKg <= 0) return null // peso corporal: no hay kg que subir
+  const topIdx = prev.reduce((best, s, i) => ((s.kg ?? 0) > (prev[best]?.kg ?? 0) || ((s.kg ?? 0) === (prev[best]?.kg ?? 0) && (s.reps ?? 0) > (prev[best]?.reps ?? 0)) ? i : best), 0)
+  const lastReps = prev[topIdx]?.reps ?? 0
+  const base = { lastKg: topKg, lastReps }
+  const targetAt = (i: number) => targets[Math.min(i, targets.length - 1)]
+  if (targets.length === 0) return { ...base, nextKg: topKg, kind: 'hold' }
+
+  const hitAll = prev.length >= targets.length && targets.every((t, i) => (prev[i]?.reps ?? 0) >= t.repsMax)
+  if (hitAll) return { ...base, nextKg: roundKg(topKg + WEIGHT_STEP_KG), kind: 'up' }
+
+  const topHit = lastReps >= (targetAt(topIdx)?.repsMax ?? Infinity)
+  const noneBelowMin = prev.every((s, i) => (s.reps ?? 0) >= (targetAt(i)?.repsMin ?? 0))
+  if (topHit && noneBelowMin) return { ...base, nextKg: roundKg(topKg + MICRO_STEP_KG), kind: 'micro' }
+  return { ...base, nextKg: topKg, kind: 'hold' }
+}
+
+/** ¿Esta serie superaría el peso máximo histórico? (sin historial no hay récord que superar). */
+export function beatsWeightRecord(kg: number | null, prKg: number | undefined): boolean {
+  return prKg !== undefined && kg !== null && kg > prKg
+}
+
+/** Pone `kg` en las series de trabajo que aún no se han hecho (las hechas no se tocan). */
+export function applyKgToPending(s: Session, exIdx: number, kg: number): Session {
   return {
-    nextKg,
-    message: `Llegaste al tope de reps en todas las series. Prueba ${nextKg} kg.`,
+    ...s,
+    exercises: s.exercises.map((e, i) =>
+      i === exIdx ? { ...e, sets: e.sets.map((set) => (set.done ? set : { ...set, kg })) } : e,
+    ),
   }
 }
 

@@ -12,11 +12,15 @@ import { useNow } from '../../hooks/useNow'
 import { useNotifyStatus } from '../../hooks/useNotifyStatus'
 import { useWakeLock } from '../../hooks/useWakeLock'
 import { haptic, unlockAudio } from '../../platform/audio'
+import { exerciseRecords } from '../../lib/records'
 import { formatClock, startTimer } from '../../lib/timer'
 import {
   addExerciseToSession,
   addSessionSet,
+  applyKgToPending,
+  beatsWeightRecord,
   clearWarmups,
+  formatKg,
   formatRepRange,
   formatRestLabel,
   previousByExercise,
@@ -113,6 +117,15 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
 
   const byId = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
   const previous = useMemo(() => previousByExercise(sessions), [sessions])
+  /** Peso máximo histórico por ejercicio (solo sesiones terminadas). */
+  const records = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const ex of session.exercises) {
+      const w = exerciseRecords(sessions, ex.exerciseId).weight?.value
+      if (w !== undefined) m.set(ex.exerciseId, w)
+    }
+    return m
+  }, [sessions, session.exercises])
 
   const commit = (next: Session) => {
     setSession(next)
@@ -240,6 +253,8 @@ function ActiveSession({ initial, sessions, exercises }: Props) {
           name={byId.get(ex.exerciseId)?.name ?? 'Ejercicio eliminado'}
           exercise={byId.get(ex.exerciseId)}
           prev={previous.get(ex.exerciseId)}
+          prKg={records.get(ex.exerciseId)}
+          onApplyKg={(kg) => commit(applyKgToPending(session, exIdx, kg))}
           onToggle={(setIdx) => toggleDone(exIdx, setIdx)}
           onPatch={(setIdx, patch) => commit(updateSessionSet(session, exIdx, setIdx, patch))}
           onPatchExercise={(patch) => commit(updateSessionExercise(session, exIdx, patch))}
@@ -330,6 +345,9 @@ interface BlockProps {
   name: string
   exercise?: Exercise
   prev: SessionSet[] | undefined
+  /** Peso máximo histórico del ejercicio (para marcar con un trofeo la serie que lo superaría). */
+  prKg: number | undefined
+  onApplyKg: (kg: number) => void
   onToggle: (setIdx: number) => void
   onPatch: (setIdx: number, patch: Partial<SessionSet>) => void
   onPatchExercise: (patch: Partial<Pick<SessionExercise, 'restSec' | 'note'>>) => void
@@ -348,6 +366,8 @@ function ExerciseBlock({
   name,
   exercise,
   prev,
+  prKg,
+  onApplyKg,
   onToggle,
   onPatch,
   onPatchExercise,
@@ -371,6 +391,7 @@ function ExerciseBlock({
   const canWarm = steps.length > 0 && (workingKg(ex) ?? 0) > 0
   const showRir = rirChosen || ex.sets.some((s) => s.rir !== undefined)
   const suggestion = suggestProgression(prev, ex.targets)
+  const pendingNeedsKg = suggestion !== null && ex.sets.some((s) => !s.done && (s.kg ?? 0) !== suggestion.nextKg)
   const target = ex.targets[0]
   const sameTarget = ex.targets.length > 0 && ex.targets.every((t) => t.repsMin === target?.repsMin && t.repsMax === target?.repsMax)
 
@@ -477,9 +498,25 @@ function ExerciseBlock({
       )}
 
       {suggestion && (
-        <p role="note" className="mt-2 rounded-lg bg-emerald-950/50 p-2 text-sm text-emerald-300">
-          ↑ {suggestion.message}
-        </p>
+        <div role="note" className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300">
+          <p className="min-w-0 tabular-nums">
+            La semana pasada:{' '}
+            <strong className="font-semibold text-emerald-400">
+              {formatKg(suggestion.lastKg)} kg × {suggestion.lastReps}
+            </strong>
+            {suggestion.kind !== 'hold' && (
+              <>
+                {' · '}hoy toca <strong className="font-semibold text-emerald-400">{formatKg(suggestion.nextKg)}</strong>
+                <span className="text-zinc-400"> (+{formatKg(suggestion.nextKg - suggestion.lastKg)})</span>
+              </>
+            )}
+          </p>
+          {suggestion.kind !== 'hold' && pendingNeedsKg && (
+            <button type="button" className="btn btn-ghost min-h-9 shrink-0 px-3 text-emerald-400" onClick={() => onApplyKg(suggestion.nextKg)}>
+              Usar {formatKg(suggestion.nextKg)}
+            </button>
+          )}
+        </div>
       )}
 
       <div className="mt-4" role="table" aria-label={`Series de ${name}`}>
@@ -548,11 +585,16 @@ function ExerciseBlock({
                 data-done={set.done}
                 className={`set-row grid ${cols} items-center rounded-lg px-1 py-1`}
               >
-                <span role="cell" className="flex h-11 items-center justify-center rounded-lg bg-zinc-800 font-semibold tabular-nums">
+                <span role="cell" className="relative flex h-11 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 font-semibold tabular-nums">
                   {i + 1}
+                  {beatsWeightRecord(set.kg, prKg) && (
+                    <svg className="absolute -left-1.5 -top-1.5 text-emerald-400" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Superaría tu peso máximo">
+                      <path d="M7 3h10v2h3v3a4 4 0 01-4 4h-.3A5 5 0 0113 15v2h3v2H8v-2h3v-2a5 5 0 01-2.7-3H8a4 4 0 01-4-4V5h3V3zm-1 4v1a2 2 0 001.3 1.9A6 6 0 017 7H6zm12 0h-1a6 6 0 01-.3 1.9A2 2 0 0018 8V7z" />
+                    </svg>
+                  )}
                 </span>
                 <span role="cell" className={`${prevCell} truncate text-xs tabular-nums text-zinc-400`}>
-                  {p ? `${p.kg ?? 0}kg × ${p.reps}` : '—'}
+                  {p ? `${formatKg(p.kg ?? 0)} × ${p.reps}` : '—'}
                 </span>
                 <span role="cell">
                   <CellInput label={`Kg, serie ${i + 1}`} value={set.kg} placeholder="0" className="h-11 text-lg" onChange={(kg) => onPatch(i, { kg })} />
