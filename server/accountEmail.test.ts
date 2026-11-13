@@ -35,6 +35,17 @@ const me = async (cookie: string) =>
 /** Token del último correo enviado (sale del enlace). */
 const lastToken = () => /token=([\w-]+)/.exec(outbox.at(-1)?.text ?? '')?.[1] ?? ''
 
+/** Filas de sincronización guardadas en el servidor para una cuenta. */
+async function recordCount(email: string): Promise<number> {
+  const [row] = (
+    await pg.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM records r JOIN users u ON u.id = r.user_id WHERE u.email = $1`,
+      [email],
+    )
+  ).rows
+  return Number(row!.n)
+}
+
 beforeAll(async () => {
   setDb(db)
   await migrate(db)
@@ -253,6 +264,28 @@ describe('restablecer contraseña', () => {
     expect((await reset(lastToken(), NEW_PASSWORD, { origin: 'https://malo.example' })).status).toBe(403)
     for (let i = 0; i < 20; i++) await reset(`falso-falso-falso-falso-${i}`, NEW_PASSWORD, { 'x-real-ip': '7.7.7.7' })
     expect((await reset(lastToken(), NEW_PASSWORD, { 'x-real-ip': '7.7.7.7' })).status).toBe(429)
+  })
+
+  it('si la cuenta nunca se verificó, el restablecimiento descarta los datos del servidor', async () => {
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT id, 'foods', 'PLANTADO', '{"id":"PLANTADO","name":"x"}'::jsonb, 1, nextval('records_seq')
+       FROM users WHERE email = 'ana@correo.com'`,
+    )
+    expect(await recordCount('ana@correo.com')).toBe(1)
+    expect((await reset(lastToken(), NEW_PASSWORD)).status).toBe(200)
+    expect(await recordCount('ana@correo.com')).toBe(0)
+  })
+
+  it('si la cuenta ya estaba verificada, el restablecimiento conserva sus datos', async () => {
+    await pg.query(`UPDATE users SET email_verified_at = now() WHERE email = 'ana@correo.com'`)
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT id, 'foods', 'MIO', '{"id":"MIO","name":"x"}'::jsonb, 1, nextval('records_seq')
+       FROM users WHERE email = 'ana@correo.com'`,
+    )
+    expect((await reset(lastToken(), NEW_PASSWORD)).status).toBe(200)
+    expect(await recordCount('ana@correo.com')).toBe(1)
   })
 
   it('al borrar la cuenta se borran sus enlaces', async () => {

@@ -20,6 +20,15 @@ export const httpTransport: Transport = async (request, signal) => {
     throw new SyncError('offline', 'Sin conexión con el servidor.')
   }
   if (response.status === 401) throw new SyncError('auth', 'La sesión venció.')
+  if (response.status === 403) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null
+    if (body?.code === 'email_unverified') {
+      throw new SyncError(
+        'unverified',
+        typeof body.error === 'string' ? body.error : 'Confirma tu correo para poder sincronizar.',
+      )
+    }
+  }
   if (response.status === 413) {
     // La cuenta llegó a su cuota: reintentar no sirve hasta que se borren datos.
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null

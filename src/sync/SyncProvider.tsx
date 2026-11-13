@@ -17,6 +17,7 @@ function messageFor(error: unknown): { status: SyncStatus; message: string } {
   if (error instanceof SyncError) {
     if (error.kind === 'offline') return { status: 'offline', message: 'Sin conexión: los cambios se enviarán al volver.' }
     if (error.kind === 'auth') return { status: 'error', message: 'Tu sesión venció. Vuelve a iniciar sesión.' }
+    if (error.kind === 'unverified') return { status: 'error', message: 'Confirma tu correo para poder sincronizar.' }
     return { status: 'error', message: error.message }
   }
   return { status: 'error', message: 'No se pudo sincronizar. Se reintentará.' }
@@ -29,7 +30,9 @@ function messageFor(error: unknown): { status: SyncStatus; message: string } {
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { user, recheck } = useAuth()
   const userId = user?.id ?? ''
-  const [ready, setReady] = useState(() => !isFirstSync(storage, userId))
+  // Sin el correo verificado el servidor no acepta cambios: la app funciona en local y no se intenta sincronizar.
+  const canSync = Boolean(userId) && user?.emailVerified !== false
+  const [ready, setReady] = useState(() => !canSync || !isFirstSync(storage, userId))
   const [state, setState] = useState<Pick<SyncState, 'status' | 'lastSyncAt' | 'error'>>({
     status: ready ? 'idle' : 'syncing',
     lastSyncAt: null,
@@ -40,7 +43,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const overQuota = useRef(false)
 
   const syncNow = useCallback(async (): Promise<boolean> => {
-    if (!userId) return false
+    if (!userId || !canSync) return false
     setState((s) => ({ ...s, status: 'syncing', error: null }))
     try {
       await runSync(db, httpTransport, userId, storage)
@@ -54,10 +57,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       overQuota.current = error instanceof SyncError && error.kind === 'quota'
       const { status, message } = messageFor(error)
       setState((s) => ({ ...s, status, error: message }))
-      if (error instanceof SyncError && error.kind === 'auth') void recheck()
+      // Sesión vencida o correo sin verificar: se refresca el usuario para que la app muestre el aviso correcto.
+      if (error instanceof SyncError && (error.kind === 'auth' || error.kind === 'unverified')) void recheck()
       return false
     }
-  }, [userId, recheck])
+  }, [userId, canSync, recheck])
 
   // Primera sincronización de este dispositivo con la cuenta.
   useEffect(() => {
@@ -70,7 +74,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // Sincronización continua (solo cuando ya se pasó la primera).
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !canSync) return
     const soon = () => {
       clearTimeout(timer.current)
       timer.current = setTimeout(() => void syncNow(), DEBOUNCE_MS)
@@ -92,7 +96,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', visible)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [ready, syncNow])
+  }, [ready, canSync, syncNow])
 
   const value = useMemo<SyncState>(() => ({ ...state, syncNow }), [state, syncNow])
 

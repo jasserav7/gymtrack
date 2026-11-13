@@ -20,4 +20,19 @@ describe('transporte de sincronización', () => {
       message: expect.stringContaining('límite de almacenamiento'),
     })
   })
+
+  it('reconoce que falta verificar el correo y no lo trata como un fallo reintentable', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: 'Confirma tu correo para poder sincronizar.', code: 'email_unverified' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    )
+    await expect(httpTransport(request)).rejects.toMatchObject({
+      kind: 'unverified',
+      message: expect.stringContaining('Confirma tu correo'),
+    })
+  })
 })

@@ -144,6 +144,15 @@ export async function handleSync(request: Request): Promise<Response> {
   const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
   if (!user) return fail(401, 'No has iniciado sesión.')
 
+  // Sin correo verificado no se guarda nada en la cuenta: si alguien se registró con la dirección de otra persona,
+  // no puede llenarle la cuenta de datos. Mientras tanto la app sigue funcionando en local.
+  if (!user.emailVerified) {
+    return json(
+      { error: 'Confirma tu correo para poder sincronizar. Tus datos se guardan en este dispositivo mientras tanto.', code: 'email_unverified' },
+      403,
+    )
+  }
+
   const body = await readJson(request, SYNC_LIMITS.maxBodyBytes)
   if (!body) return fail(400, 'Datos no válidos.')
   const cursor = body.cursor

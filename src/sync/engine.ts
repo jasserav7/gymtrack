@@ -4,7 +4,7 @@ import type { GymTrackDB } from '../data/db'
 import { PK_OF, SYNC_TABLES, type SyncChange, type SyncRequest, type SyncResponse } from './protocol'
 import { withoutTracking } from './track'
 
-export type SyncErrorKind = 'offline' | 'auth' | 'server' | 'cancelled' | 'quota'
+export type SyncErrorKind = 'offline' | 'auth' | 'server' | 'cancelled' | 'quota' | 'unverified'
 
 export class SyncError extends Error {
   readonly kind: SyncErrorKind

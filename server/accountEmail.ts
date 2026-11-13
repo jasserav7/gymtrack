@@ -113,8 +113,14 @@ export async function handleResetPassword(request: Request): Promise<Response> {
     return fail(400, BAD_LINK)
   }
   const passwordHash = await hashPassword(body.password as string)
-  // Recibir el correo demuestra que la dirección es suya: queda verificada. La versión sube en el mismo UPDATE,
-  // así un login que empezó con la clave vieja no podrá crear una sesión válida.
+  // Recibir el correo demuestra que la dirección es suya. Pero si la cuenta nunca se verificó, pudo crearse con el
+  // correo de otra persona para llenarle la cuenta: los datos del servidor se descartan antes de darla por verificada.
+  const [account] = await db.query<{ unverified: boolean }>(
+    `SELECT email_verified_at IS NULL AS unverified FROM users WHERE id = $1`,
+    [used.userId],
+  )
+  if (account?.unverified) await db.query(`DELETE FROM records WHERE user_id = $1`, [used.userId])
+  // La versión sube en el mismo UPDATE, así un login que empezó con la clave vieja no podrá crear una sesión válida.
   await db.query(
     `UPDATE users SET password_hash = $1, email_verified_at = COALESCE(email_verified_at, now()), credential_version = credential_version + 1 WHERE id = $2`,
     [passwordHash, used.userId],

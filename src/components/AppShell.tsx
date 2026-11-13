@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { InstallBanner } from './InstallBanner'
 import { RestTimerBar } from './RestTimerBar'
 import { UpdateBanner } from './UpdateBanner'
+import { VerifyEmailBanner } from './VerifyEmailBanner'
 
 const ICONS: Record<string, ReactNode> = {
   hoy: <path d="M12 3v2m0 14v2M3 12h2m14 0h2M12 8a4 4 0 100 8 4 4 0 000-8z" />,
@@ -77,6 +78,7 @@ export function AppShell() {
       </aside>
 
       <main className={`mx-auto w-full min-w-0 ${maxWidth} flex-1 p-4 pb-44 md:p-6 md:pb-28`}>
+        <VerifyEmailBanner />
         <InstallBanner />
         <Outlet />
       </main>

@@ -55,6 +55,8 @@ beforeEach(async () => {
   await pg.query('DELETE FROM rate_counters')
   ana = await signUp('ana@correo.com', '10.0.0.1')
   beto = await signUp('beto@correo.com', '10.0.0.2')
+  // Los tests parten de cuentas que ya abrieron el enlace del correo; el caso sin verificar tiene su propio test.
+  await pg.query('UPDATE users SET email_verified_at = now()')
 })
 
 describe('sincronización: subir y bajar', () => {
@@ -173,6 +175,21 @@ describe('sincronización: seguridad y validación', () => {
       { tbl: 'settings', id: 'main', data: { id: 'main' }, updatedAt: 1 },
     ])
     expect(res.changes).toHaveLength(2)
+  })
+})
+
+describe('sincronización: correo sin verificar', () => {
+  it('no guarda ni devuelve nada hasta verificar; después sincroniza con normalidad', async () => {
+    const cookie = await signUp('sinverificar@correo.com', '10.0.0.9')
+    const blocked = await sync(cookie, { cursor: 0, changes: [food('f1', 'Arroz', 100)] })
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toMatchObject({ code: 'email_unverified' })
+    expect((await pg.query('SELECT 1 FROM records')).rows).toHaveLength(0)
+
+    // Abrir el enlace del correo marca la cuenta como verificada.
+    await pg.query(`UPDATE users SET email_verified_at = now() WHERE email = 'sinverificar@correo.com'`)
+    const res = await ok(cookie, 0, [food('f1', 'Arroz', 100)])
+    expect(res.changes.map((c) => c.id)).toEqual(['f1'])
   })
 })
 
