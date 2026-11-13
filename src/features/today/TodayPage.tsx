@@ -87,9 +87,9 @@ export function TodayPage() {
             Meta <span className="font-semibold text-zinc-100">{target.kcal} kcal</span> · Consumido{' '}
             <span className="font-semibold text-zinc-100">{consumed.kcal} kcal</span>
           </p>
-          <MacroBar label="Proteína" consumed={consumed.protein} target={target.proteinG} color="#60a5fa" />
-          <MacroBar label="Carbohidratos" consumed={consumed.carbs} target={target.carbsG} color="#fbbf24" />
-          <MacroBar label="Grasa" consumed={consumed.fat} target={target.fatG} color="#f472b6" />
+          <MacroBar label="Proteína" consumed={consumed.protein} target={target.proteinG} color="#d0704f" />
+          <MacroBar label="Carbohidratos" consumed={consumed.carbs} target={target.carbsG} color="#e2c58f" />
+          <MacroBar label="Grasa" consumed={consumed.fat} target={target.fatG} color="#8d9a86" />
         </div>
       </section>
 

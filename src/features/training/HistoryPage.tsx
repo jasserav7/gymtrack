@@ -101,7 +101,7 @@ function ExerciseProgress({ sessions, names }: { sessions: Session[]; names: Map
           {
             id: metric,
             label: metric === 'e1rm' ? '1RM estimado (Epley)' : 'Volumen por sesión',
-            color: '#34d399',
+            color: '#c9a36b',
             kind: 'line',
             points: points.map((p) => ({ x: p.startedAt, y: p[metric] })),
           },

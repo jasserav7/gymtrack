@@ -65,8 +65,8 @@ export function ProgressPage() {
           ariaLabel="Gráfica de peso diario y promedio móvil de 7 días"
           yFormat={(y) => y.toFixed(1)}
           series={[
-            { id: 'daily', label: 'Pesaje', color: '#a1a1aa', kind: 'dots', points: moving.map((m) => ({ x: parseDateKey(m.date).getTime(), y: m.value })) },
-            { id: 'avg', label: 'Promedio móvil 7 días', color: '#34d399', kind: 'line', points: moving.map((m) => ({ x: parseDateKey(m.date).getTime(), y: m.avg })) },
+            { id: 'daily', label: 'Pesaje', color: '#a8a297', kind: 'dots', points: moving.map((m) => ({ x: parseDateKey(m.date).getTime(), y: m.value })) },
+            { id: 'avg', label: 'Promedio móvil 7 días', color: '#c9a36b', kind: 'line', points: moving.map((m) => ({ x: parseDateKey(m.date).getTime(), y: m.avg })) },
           ]}
         />
       </section>
@@ -80,7 +80,7 @@ export function ProgressPage() {
             ariaLabel="Gráfica de cintura"
             yFormat={(y) => y.toFixed(1)}
             series={[
-              { id: 'waist', label: 'Cintura (cm)', color: '#fbbf24', kind: 'line', points: waists.map((w) => ({ x: parseDateKey(w.date).getTime(), y: w.value })) },
+              { id: 'waist', label: 'Cintura (cm)', color: '#d0704f', kind: 'line', points: waists.map((w) => ({ x: parseDateKey(w.date).getTime(), y: w.value })) },
             ]}
           />
         </section>

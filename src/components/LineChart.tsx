@@ -74,8 +74,8 @@ export function LineChart({ series, ariaLabel, yFormat = (y) => String(Math.roun
       <svg width={width} height={height} role="img" aria-label={ariaLabel} className="block">
         {yTicks.map((t) => (
           <g key={t}>
-            <line x1={M.left} x2={width - M.right} y1={sy(t)} y2={sy(t)} stroke="#27272a" />
-            <text x={M.left - 6} y={sy(t) + 4} textAnchor="end" fontSize="11" fill="#a1a1aa">
+            <line x1={M.left} x2={width - M.right} y1={sy(t)} y2={sy(t)} stroke="#302d29" />
+            <text x={M.left - 6} y={sy(t) + 4} textAnchor="end" fontSize="11" fill="#a8a297">
               {yFormat(t)}
             </text>
           </g>
@@ -87,7 +87,7 @@ export function LineChart({ series, ariaLabel, yFormat = (y) => String(Math.roun
             y={height - 6}
             textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
             fontSize="11"
-            fill="#a1a1aa"
+            fill="#a8a297"
           >
             {dateFmt.format(new Date(t))}
           </text>

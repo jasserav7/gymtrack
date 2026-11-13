@@ -26,13 +26,13 @@ export function CalorieRing({ consumed, target }: RingProps) {
       aria-label={`${Math.round(consumed)} de ${target} kcal consumidas`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#27272a" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#302d29" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={over ? '#ef4444' : '#34d399'}
+          stroke={over ? '#ef4444' : '#c9a36b'}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}

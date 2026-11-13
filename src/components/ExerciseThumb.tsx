@@ -34,7 +34,7 @@ export function ExerciseThumb({ exercise, size = 48, onClick }: Props) {
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24" fill="none" stroke="#a8a297" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12" />
         </svg>
       )}

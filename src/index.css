@@ -13,6 +13,33 @@
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Paleta: neutros cálidos (el fondo de la app es #191816) y un dorado de acento (#b18955).
+     Se redefinen las escalas `zinc` y `emerald` de Tailwind para que todas las clases existentes
+     (bg-zinc-900, text-emerald-400…) adopten la paleta sin tocar cada componente. */
+  --color-zinc-50: #faf8f5;
+  --color-zinc-100: #f2efe9;
+  --color-zinc-200: #e3dfd7;
+  --color-zinc-300: #cbc6bc;
+  --color-zinc-400: #a8a297; /* texto secundario: 6,6:1 sobre el fondo */
+  --color-zinc-500: #827c71;
+  --color-zinc-600: #5c574f;
+  --color-zinc-700: #413d37;
+  --color-zinc-800: #302d29;
+  --color-zinc-900: #22201d;
+  --color-zinc-950: #191816;
+
+  --color-emerald-50: #fbf6ec;
+  --color-emerald-100: #f4e9d3;
+  --color-emerald-200: #e8d3ab;
+  --color-emerald-300: #dbbb85;
+  --color-emerald-400: #c9a36b; /* acento sobre fondo oscuro (texto, bordes, foco) */
+  --color-emerald-500: #b18955; /* acento principal: botones y checks */
+  --color-emerald-600: #946f40;
+  --color-emerald-700: #75582f;
+  --color-emerald-800: #54402a;
+  --color-emerald-900: #3a2e20;
+  --color-emerald-950: #261e14;
 }
 
 :root {
@@ -25,7 +52,7 @@
 html {
   scroll-behavior: smooth;
   scrollbar-width: thin;
-  scrollbar-color: #3f3f46 transparent;
+  scrollbar-color: #413d37 transparent;
   -webkit-tap-highlight-color: transparent;
   /* Evita que el contenido "salte" cuando aparece/desaparece la barra de scroll. */
   scrollbar-gutter: stable;
@@ -39,8 +66,8 @@ body,
 
 body {
   margin: 0;
-  background: #09090b; /* zinc-950 */
-  color: #f4f4f5; /* zinc-100 */
+  background: #191816; /* zinc-950 */
+  color: #f2efe9; /* zinc-100 */
   font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'cv11'; /* «a» de una sola planta: más amable a la vista */
   -webkit-font-smoothing: antialiased;
@@ -63,7 +90,7 @@ label,
 }
 
 :focus-visible {
-  outline: 2px solid #34d399;
+  outline: 2px solid #c9a36b;
   outline-offset: 2px;
 }
 
@@ -72,11 +99,12 @@ label,
     @apply rounded-2xl bg-zinc-900 p-4;
   }
   .input {
-    @apply min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;
+    @apply min-h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;
+    font-variant-numeric: tabular-nums; /* cifras del mismo ancho: las columnas de kg y reps quedan alineadas */
     transition: border-color 0.15s var(--ease-out), background-color 0.15s;
   }
   .input:focus {
-    border-color: #34d399;
+    border-color: #c9a36b;
   }
   .input[aria-invalid='true'] {
     @apply border-red-500;
@@ -123,7 +151,7 @@ label,
     inset: 0;
     z-index: -1;
     border-radius: 0.5rem;
-    background: rgb(6 78 59 / 0.4); /* emerald-900/40 */
+    background: rgb(177 137 85 / 0.14); /* dorado #b18955 muy tenue */
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 0.34s var(--ease-out);
@@ -172,17 +200,17 @@ label,
   .slider::-webkit-slider-runnable-track {
     height: 6px;
     border-radius: 9999px;
-    background: linear-gradient(to right, #34d399 var(--p, 0%), #27272a var(--p, 0%));
+    background: linear-gradient(to right, #b18955 var(--p, 0%), #302d29 var(--p, 0%));
   }
   .slider::-moz-range-track {
     height: 6px;
     border-radius: 9999px;
-    background: #27272a;
+    background: #302d29;
   }
   .slider::-moz-range-progress {
     height: 6px;
     border-radius: 9999px;
-    background: #34d399;
+    background: #b18955;
   }
   .slider::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -190,8 +218,8 @@ label,
     height: 22px;
     margin-top: -8px;
     border-radius: 9999px;
-    background: #f4f4f5;
-    border: 3px solid #34d399;
+    background: #f2efe9;
+    border: 3px solid #b18955;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     transition:
       transform 0.15s var(--ease-out),
@@ -201,8 +229,8 @@ label,
     width: 16px;
     height: 16px;
     border-radius: 9999px;
-    background: #f4f4f5;
-    border: 3px solid #34d399;
+    background: #f2efe9;
+    border: 3px solid #b18955;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     transition:
       transform 0.15s var(--ease-out),
@@ -210,11 +238,11 @@ label,
   }
   .slider:active::-webkit-slider-thumb {
     transform: scale(1.18);
-    box-shadow: 0 0 0 8px rgb(52 211 153 / 0.18);
+    box-shadow: 0 0 0 8px rgb(177 137 85 / 0.2);
   }
   .slider:active::-moz-range-thumb {
     transform: scale(1.18);
-    box-shadow: 0 0 0 8px rgb(52 211 153 / 0.18);
+    box-shadow: 0 0 0 8px rgb(177 137 85 / 0.2);
   }
 
   /* Diálogos: hoja que sube desde abajo en móvil, tarjeta centrada en pantallas grandes. */
@@ -227,8 +255,8 @@ label,
     padding: 0;
     border: 0;
     border-radius: 1.25rem 1.25rem 0 0;
-    background: #18181b; /* zinc-900 */
-    color: #f4f4f5;
+    background: #22201d; /* zinc-900 */
+    color: #f2efe9;
     opacity: 0;
     transform: translateY(2.5rem);
     transition:
@@ -301,10 +329,10 @@ label,
 }
 @keyframes glow {
   0% {
-    box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55);
+    box-shadow: 0 0 0 0 rgb(201 163 107 / 0.55);
   }
   100% {
-    box-shadow: 0 0 0 24px rgb(52 211 153 / 0);
+    box-shadow: 0 0 0 24px rgb(201 163 107 / 0);
   }
 }
 

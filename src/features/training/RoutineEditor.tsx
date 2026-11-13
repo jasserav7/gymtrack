@@ -188,7 +188,7 @@ function ExerciseCard({ row, index, last, exercise, onChange, onMove, onRemove }
           {...attributes}
           {...listeners}
         >
-          <svg width="14" height="20" viewBox="0 0 14 20" fill="#a1a1aa" aria-hidden="true">
+          <svg width="14" height="20" viewBox="0 0 14 20" fill="#a8a297" aria-hidden="true">
             {[3, 10].flatMap((x) => [4, 10, 16].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.8" />))}
           </svg>
         </button>
