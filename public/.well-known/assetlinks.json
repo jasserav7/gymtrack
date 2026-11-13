@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.gymtrack.twa",
+      "sha256_cert_fingerprints": [
+        "98:BB:FC:04:2E:E5:CE:1D:77:06:4B:4E:27:D4:73:D1:EF:5B:99:54:26:FA:36:43:2B:11:3C:B0:AA:DE:AA:0D"
+      ]
+    }
+  }
+]
