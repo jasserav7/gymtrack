@@ -37,11 +37,21 @@ export function crossSite(request: Request): boolean {
 
 const MAX_BODY_BYTES = 4096
 
-/** Lee un JSON (por defecto de hasta 4 KB); null si el tipo, el tamaño o el formato no son válidos. */
+/**
+ * Lee un JSON (por defecto de hasta 4 KB); null si el tipo, el tamaño o el formato no son válidos.
+ * El límite se mide en bytes UTF-8 reales: un texto con caracteres multibyte (acentos, emojis) ocupa más bytes
+ * que caracteres, así que `String.length` no basta para acotar el cuerpo.
+ */
 export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown> | null> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return null
-  const text = await request.text()
-  if (text.length > maxBytes) return null
+  const buffer = await request.arrayBuffer()
+  if (buffer.byteLength > maxBytes) return null
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+  } catch {
+    return null
+  }
   try {
     const value: unknown = JSON.parse(text)
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null

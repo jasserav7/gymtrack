@@ -16,7 +16,11 @@ export type SyncTableName = (typeof SYNC_TABLES)[number]['name']
 
 export const SYNC_TABLE_NAMES: readonly string[] = SYNC_TABLES.map((t) => t.name)
 
-export const PK_OF: Record<string, string> = Object.fromEntries(SYNC_TABLES.map((t) => [t.name, t.pk]))
+// Sin prototipo: si algún día `tbl` no pasara la validación, `PK_OF['__proto__']` no debe devolver nada heredado.
+export const PK_OF: Record<string, string> = Object.assign(
+  Object.create(null) as Record<string, string>,
+  Object.fromEntries(SYNC_TABLES.map((t) => [t.name, t.pk])),
+)
 
 /** Un cambio: `data: null` significa «borrado». `updatedAt` en ms (reloj del dispositivo). */
 export interface SyncChange {

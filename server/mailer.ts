@@ -12,6 +12,10 @@ type Sender = (mail: Mail) => Promise<void>
 
 const ENDPOINT = 'https://api.brevo.com/v3/smtp/email'
 
+// En producción, los atajos de desarrollo (VITEST / MAIL_DRY_RUN) se ignoran: una variable mal puesta no debe
+// silenciar los correos ni volcar en los registros su contenido.
+const IS_PRODUCTION = process.env.NODE_ENV === 'production'
+
 let override: Sender | undefined
 
 /** Solo para tests: captura los correos en lugar de enviarlos. */
@@ -46,8 +50,8 @@ async function sendWithBrevo(mail: Mail): Promise<void> {
 export async function sendMail(mail: Mail): Promise<boolean> {
   try {
     if (override) await override(mail)
-    else if (process.env.VITEST) return true // los tests nunca envían correo real
-    else if (process.env.MAIL_DRY_RUN === '1') console.log(`[mail dry-run] a ${mail.to}: ${mail.subject}\n${mail.text}`)
+    else if (!IS_PRODUCTION && process.env.VITEST) return true // los tests nunca envían correo real
+    else if (!IS_PRODUCTION && process.env.MAIL_DRY_RUN === '1') console.log(`[mail dry-run] a ${mail.to}: ${mail.subject}\n${mail.text}`)
     else await sendWithBrevo(mail)
     return true
   } catch (error) {

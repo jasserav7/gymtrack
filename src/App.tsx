@@ -9,8 +9,7 @@ import { TrainingPage } from './features/training/TrainingPage'
 import { ExercisesPage, RoutineEditorPage } from './features/training/TrainingRoutes'
 import { OnboardingPage, SettingsPage } from './features/settings/SettingsPage'
 import { TodayPage } from './features/today/TodayPage'
-import { ensureSeed, shouldSeedRoutines } from './data/seed'
-import { useAuth } from './auth/AuthContext'
+import { ensureSeed } from './data/seed'
 import { repos, useSettings } from './hooks/data'
 
 /**
@@ -37,14 +36,12 @@ const router = createBrowserRouter([
 
 export default function App() {
   const settings = useSettings()
-  const { user } = useAuth()
-  const seedRoutines = shouldSeedRoutines(user?.email)
   const onboarded = settings?.onboarded === true
 
-  // Tras el onboarding: carga el catálogo de ejercicios y tus rutinas Upper/Lower (idempotente).
+  // Tras el onboarding: carga la biblioteca de ejercicios (idempotente).
   useEffect(() => {
-    if (onboarded) void ensureSeed(repos, { routines: seedRoutines })
-  }, [onboarded, seedRoutines])
+    if (onboarded) void ensureSeed(repos)
+  }, [onboarded])
 
   // Cargando ajustes desde IndexedDB.
   if (settings === undefined) return null

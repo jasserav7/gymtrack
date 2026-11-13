@@ -64,6 +64,18 @@ beforeEach(async () => {
   await pg.query('DELETE FROM rate_counters')
 })
 
+describe('enlaces de correo en producción', () => {
+  it('sin APP_URL el registro falla en vez de usar el Host de la petición', async () => {
+    const before = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      await expect(register('nueva@correo.com')).rejects.toThrow(/APP_URL/)
+    } finally {
+      process.env.NODE_ENV = before
+    }
+  })
+})
+
 describe('verificar correo', () => {
   it('el registro envía un enlace y al abrirlo la cuenta queda verificada', async () => {
     const cookie = cookieOf(await register('ana@correo.com'))

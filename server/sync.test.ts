@@ -156,6 +156,8 @@ describe('sincronización: seguridad y validación', () => {
     ['fecha no numérica', { tbl: 'foods', id: 'a', data: { id: 'a' }, updatedAt: 'ayer' }],
     ['datos que son una lista', { tbl: 'foods', id: 'a', data: [], updatedAt: 1 }],
     ['registro enorme', { tbl: 'foods', id: 'a', data: { id: 'a', x: 'y'.repeat(SYNC_LIMITS.maxRecordBytes) }, updatedAt: 1 }],
+    ['id con carácter nulo', { tbl: 'foods', id: 'a\u0000b', data: { id: 'a\u0000b' }, updatedAt: 1 }],
+    ['datos con carácter nulo', { tbl: 'foods', id: 'a', data: { id: 'a', name: 'x\u0000y' }, updatedAt: 1 }],
   ])('rechaza %s', async (_name, change) => {
     expect((await sync(ana, { cursor: 0, changes: [change] })).status).toBe(400)
     expect((await ok(ana, 0)).changes).toEqual([]) // y no guarda nada

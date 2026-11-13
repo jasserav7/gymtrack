@@ -25,9 +25,18 @@ const TOO_MANY = 'Demasiados intentos. Espera un rato e inténtalo de nuevo.'
 const MAIL_CAPPED = 'No podemos enviar más correos ahora. Inténtalo más tarde.'
 const BAD_LINK = 'El enlace no es válido o ya caducó. Pide uno nuevo.'
 
-/** Base de los enlaces: APP_URL si está definida (producción); si no, el origen de la petición (desarrollo). */
+/**
+ * Base de los enlaces de los correos. En producción APP_URL es obligatoria: sin ella los enlaces se construirían con
+ * el `Host` de la petición, que el cliente puede falsificar, y acabarían apuntando a un dominio ajeno (robo del enlace).
+ * En desarrollo se usa el origen de la petición para poder probar desde el móvil.
+ */
 function appUrl(request: Request): string {
-  return (process.env.APP_URL || new URL(request.url).origin).replace(/\/$/, '')
+  const configured = process.env.APP_URL
+  if (configured) return configured.replace(/\/$/, '')
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Falta APP_URL en producción: no se puede construir el enlace del correo.')
+  }
+  return new URL(request.url).origin
 }
 
 /** Manda el correo de verificación. Devuelve si se envió, si el tope global lo impidió o si Brevo falló. */

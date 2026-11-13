@@ -4,7 +4,7 @@ import { GymTrackDB } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import { EXERCISE_CATALOG } from './exerciseCatalog'
 import { createDexieRepositories } from './repositories/dexie'
-import { ensureSeed, seedTemplates, shouldSeedRoutines } from './seed'
+import { ensureSeed, seedTemplates, SEED_VERSION } from './seed'
 import { templateStats } from '../lib/training'
 
 describe('catálogo', () => {
@@ -39,42 +39,32 @@ describe('seed de rutinas', () => {
 })
 
 describe('ensureSeed', () => {
-  it('es idempotente y respeta lo que borró o editó el usuario', async () => {
+  it('carga la biblioteca una sola vez y respeta lo que el usuario borró', async () => {
     const repos = createDexieRepositories(new GymTrackDB('seed-test'))
     // Sin ajustes aún: no hace nada.
-    await ensureSeed(repos, { routines: true })
-    expect(await repos.templates.list()).toHaveLength(0)
+    await ensureSeed(repos)
+    expect(await repos.exercises.list()).toHaveLength(0)
 
     await repos.settings.save({ ...DEFAULT_SETTINGS, onboarded: true })
-    await ensureSeed(repos, { routines: true })
-    await ensureSeed(repos, { routines: true })
-    expect(await repos.templates.list()).toHaveLength(2)
+    await ensureSeed(repos)
+    await ensureSeed(repos)
     expect((await repos.exercises.list()).length).toBe(EXERCISE_CATALOG.length)
+    expect((await repos.settings.get())?.seedVersion).toBe(SEED_VERSION)
 
-    // El usuario borra una rutina: no reaparece.
-    await repos.templates.remove('tpl-lower')
-    await ensureSeed(repos, { routines: true })
-    expect((await repos.templates.list()).map((t) => t.id)).toEqual(['tpl-upper'])
+    // El usuario borra un ejercicio: no reaparece.
+    await repos.exercises.removeOrArchive(EXERCISE_CATALOG[0]!.id)
+    await ensureSeed(repos)
+    expect((await repos.exercises.list()).length).toBe(EXERCISE_CATALOG.length - 1)
   })
 })
 
-describe('rutinas solo para la cuenta del dueño', () => {
-  it('solo persona@example.com recibe las rutinas de ejemplo (sin distinguir mayúsculas)', () => {
-    expect(shouldSeedRoutines('persona@example.com')).toBe(true)
-    expect(shouldSeedRoutines('  persona@example.com ')).toBe(true)
-    expect(shouldSeedRoutines('persona@example.com')).toBe(false)
-    expect(shouldSeedRoutines('persona@example.com.evil.com')).toBe(false)
-    expect(shouldSeedRoutines(undefined)).toBe(false)
-    expect(shouldSeedRoutines('')).toBe(false)
-  })
-
-  it('un usuario nuevo recibe la biblioteca de ejercicios pero ninguna rutina, ni al repetir el seed', async () => {
+describe('usuarios nuevos', () => {
+  it('reciben la biblioteca de ejercicios pero ninguna rutina', async () => {
     const repos = createDexieRepositories(new GymTrackDB('seed-test-nuevo'))
     await repos.settings.save({ ...DEFAULT_SETTINGS, onboarded: true })
-    await ensureSeed(repos, { routines: false })
-    await ensureSeed(repos, { routines: false })
+    await ensureSeed(repos)
+    await ensureSeed(repos)
     expect(await repos.templates.list()).toHaveLength(0)
     expect((await repos.exercises.list()).length).toBe(EXERCISE_CATALOG.length)
-    expect((await repos.settings.get())?.seedVersion).toBeDefined()
   })
 })

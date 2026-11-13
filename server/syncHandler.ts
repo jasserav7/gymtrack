@@ -7,6 +7,21 @@ import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
 const QUOTA_EXCEEDED = 'Has alcanzado el límite de almacenamiento de tu cuenta. Borra datos para poder seguir sincronizando.'
 
+/**
+ * ¿Hay algún carácter nulo (U+0000) en los datos? Postgres no admite nulos en texto/jsonb, y el separador de la
+ * clave de deduplicación es `\u0000`: se rechaza antes de tocar la base para no romper nada.
+ */
+function hasNul(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes('\u0000')
+  if (Array.isArray(value)) return value.some(hasNul)
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k.includes('\u0000') || hasNul(v)) return true
+    }
+  }
+  return false
+}
+
 /** Valida los cambios recibidos; devuelve el motivo del primer error o null. */
 function validateChanges(raw: unknown, now: number): { changes: SyncChange[] } | { error: string } {
   if (!Array.isArray(raw)) return { error: 'Cambios no válidos.' }
@@ -18,10 +33,11 @@ function validateChanges(raw: unknown, now: number): { changes: SyncChange[] } |
     if (!item || typeof item !== 'object') return { error: 'Cambio no válido.' }
     const { tbl, id, data, updatedAt } = item as Record<string, unknown>
     if (typeof tbl !== 'string' || !SYNC_TABLE_NAMES.includes(tbl)) return { error: 'Tabla no válida.' }
-    if (typeof id !== 'string' || id.length === 0 || id.length > 200) return { error: 'Identificador no válido.' }
+    if (typeof id !== 'string' || id.length === 0 || id.length > 200 || id.includes('\u0000')) return { error: 'Identificador no válido.' }
     if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt < 0) return { error: 'Fecha de cambio no válida.' }
     if (data !== null) {
       if (typeof data !== 'object' || Array.isArray(data)) return { error: 'Datos no válidos.' }
+      if (hasNul(data)) return { error: 'Datos no válidos.' }
       if (JSON.stringify(data).length > SYNC_LIMITS.maxRecordBytes) return { error: 'Un registro es demasiado grande.' }
       // El identificador del registro debe coincidir con el de sus datos: no se puede escribir en otra fila.
       if ((data as Record<string, unknown>)[PK_OF[tbl]!] !== id) return { error: 'Los datos no coinciden con su identificador.' }
