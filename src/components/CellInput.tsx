@@ -13,14 +13,17 @@ function parse(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** Texto con coma decimal (82,5), como se escribe en español. */
+const show = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
+
 /** Celda numérica compacta para tablas de series. Vacío = null. */
 export function CellInput({ value, onChange, label, placeholder, className = '' }: Props) {
-  const [text, setText] = useState(value === null ? '' : String(value))
+  const [text, setText] = useState(show(value))
   const [prev, setPrev] = useState(value)
 
   if (value !== prev) {
     setPrev(value)
-    if (parse(text) !== value) setText(value === null ? '' : String(value))
+    if (parse(text) !== value) setText(show(value))
   }
 
   return (

@@ -69,14 +69,18 @@ body {
   background: #191816; /* zinc-950 */
   color: #f2efe9; /* zinc-100 */
   font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: 'cv11'; /* «a» de una sola planta: más amable a la vista */
+  /* Inter con sus formas por defecto («a» de dos plantas, «1» con bandera), como la tipografía de referencia.
+     `calt` mantiene los ajustes contextuales (p. ej. la «×» entre cifras). */
+  font-feature-settings: 'calt', 'kern';
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   padding-top: env(safe-area-inset-top);
 }
 
+/* Títulos algo más compactos y firmes, como «Press de banca» en la referencia. */
 h1,
 h2 {
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 /* Sin el retardo de doble toque en móvil. */
