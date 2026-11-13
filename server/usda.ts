@@ -1,11 +1,15 @@
 // Búsqueda de alimentos genéricos en USDA FoodData Central (dominio público). La clave vive solo en el servidor.
 import { getDb } from './db.ts'
 import { fail, json } from './http.ts'
-import { isLimited, recordAttempt } from './rateLimit.ts'
+import { isLimited, recordAttempt, refundSlot, takeSlot } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
 const ENDPOINT = 'https://api.nal.usda.gov/fdc/v1/foods/search'
 const MAX_PER_MINUTE = 30
+/** La clave es compartida: un tope global evita que una sola cuenta agote la cuota de todos. */
+const MAX_GLOBAL_PER_MINUTE = 120
+/** Una búsqueda repetida se sirve de caché durante un día: no gasta cuota ni llama a USDA. */
+const CACHE_TTL_SECONDS = 24 * 60 * 60
 
 export interface UsdaFood {
   id: string
@@ -86,15 +90,42 @@ export async function handleUsdaSearch(request: Request): Promise<Response> {
   if (await isLimited(db, bucket, MAX_PER_MINUTE, 60)) return fail(429, 'Demasiadas búsquedas. Espera un momento.')
   await recordAttempt(db, bucket)
 
+  const query = toEnglishQuery(q).toLowerCase()
+  const cached = await db.query<{ foods: UsdaFood[] }>(
+    `SELECT foods FROM usda_cache WHERE query = $1 AND fetched_at > now() - ($2 || ' seconds')::interval`,
+    [query, String(CACHE_TTL_SECONDS)],
+  )
+  if (cached[0]) return json({ foods: cached[0].foods })
+
+  if (!(await takeSlot(db, 'usda:global:minute', MAX_GLOBAL_PER_MINUTE, 60))) {
+    return fail(429, 'Demasiadas búsquedas en general. Espera un momento.')
+  }
+
   const url = new URL(ENDPOINT)
   url.search = new URLSearchParams({
-    query: toEnglishQuery(q),
+    query,
     dataType: 'Foundation,SR Legacy',
     pageSize: '15',
     api_key: key,
   }).toString()
 
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
-  if (!res.ok) return fail(502, 'USDA no respondió. Inténtalo de nuevo.')
-  return json({ foods: parseUsda(await res.json()) })
+  try {
+    // `redirect: 'error'`: la clave viaja en la URL y no debe seguir a otro host.
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error' })
+    if (!res.ok) {
+      await refundSlot(db, 'usda:global:minute')
+      return fail(502, 'USDA no respondió. Inténtalo de nuevo.')
+    }
+    const foods = parseUsda(await res.json())
+    await db.query(
+      `INSERT INTO usda_cache (query, foods, fetched_at) VALUES ($1, $2::jsonb, now())
+       ON CONFLICT (query) DO UPDATE SET foods = EXCLUDED.foods, fetched_at = now()`,
+      [query, JSON.stringify(foods)],
+    )
+    await db.query(`DELETE FROM usda_cache WHERE fetched_at < now() - interval '2 days'`)
+    return json({ foods })
+  } catch {
+    await refundSlot(db, 'usda:global:minute')
+    return fail(502, 'USDA no respondió. Inténtalo de nuevo.')
+  }
 }

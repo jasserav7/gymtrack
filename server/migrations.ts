@@ -97,6 +97,18 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX records_tombstones_idx ON records (updated_server_at) WHERE data IS NULL`,
     ],
   },
+  {
+    id: '006_usda_cache',
+    statements: [
+      // Búsquedas repetidas: se guardan un día para no gastar la cuota compartida de USDA.
+      `CREATE TABLE usda_cache (
+         query text PRIMARY KEY,
+         foods jsonb NOT NULL,
+         fetched_at timestamptz NOT NULL DEFAULT now()
+       )`,
+      `CREATE INDEX usda_cache_fetched_idx ON usda_cache (fetched_at)`,
+    ],
+  },
 ]
 
 /** Aplica las migraciones pendientes y devuelve los ids que aplicó. */
