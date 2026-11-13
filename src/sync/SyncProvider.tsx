@@ -36,18 +36,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     error: null,
   })
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Tras un 413 no tiene sentido reintentar solo: se espera a que el usuario borre algo (eso sí dispara un sync).
+  const overQuota = useRef(false)
 
   const syncNow = useCallback(async (): Promise<boolean> => {
     if (!userId) return false
     setState((s) => ({ ...s, status: 'syncing', error: null }))
     try {
       await runSync(db, httpTransport, userId, storage)
+      overQuota.current = false
       setState({ status: 'idle', lastSyncAt: Date.now(), error: null })
       setReady(true)
       return true
     } catch (error) {
       // La cancelación la provoca el cierre de sesión: no es un error que haya que mostrar.
       if (error instanceof SyncError && error.kind === 'cancelled') return false
+      overQuota.current = error instanceof SyncError && error.kind === 'quota'
       const { status, message } = messageFor(error)
       setState((s) => ({ ...s, status, error: message }))
       if (error instanceof SyncError && error.kind === 'auth') void recheck()
@@ -72,11 +76,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       timer.current = setTimeout(() => void syncNow(), DEBOUNCE_MS)
     }
     const visible = () => {
-      if (document.visibilityState === 'visible') void syncNow()
+      if (document.visibilityState === 'visible' && !overQuota.current) void syncNow()
     }
     const offChange = onLocalChange(soon)
     const poll = setInterval(() => {
-      if (document.visibilityState === 'visible') void syncNow()
+      if (document.visibilityState === 'visible' && !overQuota.current) void syncNow()
     }, POLL_MS)
     window.addEventListener('online', visible)
     document.addEventListener('visibilitychange', visible)

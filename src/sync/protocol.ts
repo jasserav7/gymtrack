@@ -51,4 +51,12 @@ export const SYNC_LIMITS = {
   maxBodyBytes: 2 * 1024 * 1024,
   /** Margen que se tolera a un reloj adelantado: no puede «ganar» siempre un dispositivo con la hora mal puesta. */
   maxClockSkewMs: 5 * 60 * 1000,
+  /** Registros vivos (sin lápidas) que puede guardar una cuenta. */
+  maxRecordsPerUser: 20_000,
+  /** Filas totales por cuenta, incluidas las lápidas pendientes de purgar. */
+  maxRowsPerUser: 25_000,
+  /** Tamaño aproximado (bytes) de los datos vivos que puede guardar una cuenta. */
+  maxBytesPerUser: 20 * 1024 * 1024,
+  /** Tiempo que se conservan las lápidas del servidor para que otros dispositivos vean los borrados. */
+  tombstoneRetentionDays: 30,
 } as const

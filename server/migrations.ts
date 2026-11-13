@@ -87,6 +87,16 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX rate_counters_window_idx ON rate_counters (window_start)`,
     ],
   },
+  {
+    id: '005_sync_quota',
+    statements: [
+      // Momento en que el servidor aceptó el registro. `updated_at` es el reloj del cliente y puede ser
+      // antiguo (o venir mal): no sirve para decidir cuándo caduca una lápida.
+      `ALTER TABLE records ADD COLUMN updated_server_at timestamptz NOT NULL DEFAULT now()`,
+      // La purga periódica busca lápidas viejas: el índice parcial evita recorrer toda la tabla.
+      `CREATE INDEX records_tombstones_idx ON records (updated_server_at) WHERE data IS NULL`,
+    ],
+  },
 ]
 
 /** Aplica las migraciones pendientes y devuelve los ids que aplicó. */

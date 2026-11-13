@@ -5,6 +5,8 @@ import { getDb, type Db } from './db.ts'
 import { crossSite, fail, json, readJson } from './http.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
+const QUOTA_EXCEEDED = 'Has alcanzado el límite de almacenamiento de tu cuenta. Borra datos para poder seguir sincronizando.'
+
 /** Valida los cambios recibidos; devuelve el motivo del primer error o null. */
 function validateChanges(raw: unknown, now: number): { changes: SyncChange[] } | { error: string } {
   if (!Array.isArray(raw)) return { error: 'Cambios no válidos.' }
@@ -41,11 +43,11 @@ function validateChanges(raw: unknown, now: number): { changes: SyncChange[] } |
 async function applyChanges(db: Db, userId: string, changes: SyncChange[]): Promise<void> {
   if (changes.length === 0) return
   await db.query(
-    `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
-     SELECT $1::uuid, c.tbl, c.id, c.data, c.updated_at, nextval('records_seq')
+    `INSERT INTO records (user_id, tbl, id, data, updated_at, updated_server_at, seq)
+     SELECT $1::uuid, c.tbl, c.id, c.data, c.updated_at, now(), nextval('records_seq')
      FROM jsonb_to_recordset($2::jsonb) AS c(tbl text, id text, data jsonb, updated_at bigint)
      ON CONFLICT (user_id, tbl, id) DO UPDATE
-       SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, seq = EXCLUDED.seq
+       SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, updated_server_at = now(), seq = EXCLUDED.seq
        WHERE records.updated_at <= EXCLUDED.updated_at`,
     [userId, JSON.stringify(changes.map((c) => ({ tbl: c.tbl, id: c.id, data: c.data, updated_at: c.updatedAt })))],
   )
@@ -66,6 +68,76 @@ async function pull(db: Db, userId: string, cursor: number): Promise<SyncRespons
   }
 }
 
+// Lápidas viejas: ya no hacen falta para propagar el borrado a otros dispositivos.
+// Se mide con la hora del servidor, no con `updated_at` (que es el reloj del dispositivo).
+async function purgeOldTombstones(db: Db): Promise<void> {
+  await db.query(
+    `DELETE FROM records
+     WHERE data IS NULL
+       AND updated_server_at < now() - ($1 || ' days')::interval`,
+    [String(SYNC_LIMITS.tombstoneRetentionDays)],
+  )
+}
+
+const utf8 = new TextEncoder()
+const keyOf = (tbl: string, id: string) => `${tbl}\u0000${id}`
+
+// Comprueba la cuota contando los registros vivos (filas y bytes) y todas las filas, incluidas las lápidas.
+// Dos syncs en paralelo pueden pasarse un poco: no hay transacción interactiva con Neon HTTP,
+// así que el siguiente se rechaza en cuanto la cuenta vuelve a estar por encima.
+async function overQuota(db: Db, userId: string, changes: SyncChange[]): Promise<boolean> {
+  if (changes.length === 0) return false
+
+  const [counts] = await db.query<{ rows: string; total: string; bytes: string }>(
+    `SELECT count(*) FILTER (WHERE data IS NOT NULL)::text AS rows,
+            count(*)::text AS total,
+            coalesce(sum(octet_length(data::text)), 0)::text AS bytes
+     FROM records WHERE user_id = $1`,
+    [userId],
+  )
+  let rows = Number(counts?.rows ?? 0)
+  let total = Number(counts?.total ?? 0)
+  let bytes = Number(counts?.bytes ?? 0)
+
+  // Una sola consulta para saber qué registros del lote ya existen (y con qué tamaño).
+  const existing = await db.query<{ tbl: string; id: string; bytes: string; updated_at: string }>(
+    `SELECT r.tbl, r.id, octet_length(r.data::text)::text AS bytes, r.updated_at::text AS updated_at
+     FROM records r
+     JOIN jsonb_to_recordset($2::jsonb) AS c(tbl text, id text) ON r.tbl = c.tbl AND r.id = c.id
+     WHERE r.user_id = $1`,
+    [userId, JSON.stringify(changes.map((c) => ({ tbl: c.tbl, id: c.id })))],
+  )
+  const current = new Map(existing.map((r) => [keyOf(r.tbl, r.id), r]))
+
+  for (const change of changes) {
+    const previous = current.get(keyOf(change.tbl, change.id))
+    // Un cambio más viejo que el guardado no se aplica, así que tampoco cuenta para la cuota.
+    if (previous && change.updatedAt < Number(previous.updated_at)) continue
+    const previousBytes = Number(previous?.bytes ?? 0)
+    if (change.data === null) {
+      // Crear una lápida nueva ocupa fila; convertir una viva en lápida, no.
+      if (!previous) total += 1
+      else if (previousBytes > 0) {
+        rows -= 1
+        bytes -= previousBytes
+      }
+      continue
+    }
+    const nextBytes = utf8.encode(JSON.stringify(change.data)).length
+    if (previous) {
+      // Resucitar una lápida suma un registro vivo, pero la fila ya existía.
+      if (previousBytes === 0) rows += 1
+      bytes += nextBytes - previousBytes
+    } else {
+      rows += 1
+      total += 1
+      bytes += nextBytes
+    }
+  }
+
+  return rows > SYNC_LIMITS.maxRecordsPerUser || total > SYNC_LIMITS.maxRowsPerUser || bytes > SYNC_LIMITS.maxBytesPerUser
+}
+
 export async function handleSync(request: Request): Promise<Response> {
   if (crossSite(request)) return fail(403, 'Petición no permitida.')
   const db = getDb()
@@ -81,6 +153,8 @@ export async function handleSync(request: Request): Promise<Response> {
   if ('error' in checked) return fail(400, checked.error)
 
   // Todas las consultas van acotadas al usuario de la sesión: nunca se ve ni se toca lo de otra cuenta.
+  await purgeOldTombstones(db)
+  if (await overQuota(db, user.id, checked.changes)) return fail(413, QUOTA_EXCEEDED)
   await applyChanges(db, user.id, checked.changes)
   return json(await pull(db, user.id, cursor))
 }

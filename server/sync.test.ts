@@ -39,6 +39,7 @@ const ok = async (cookie: string, cursor: number, changes: SyncChange[] = []) =>
 }
 
 const food = (id: string, name: string, updatedAt: number): SyncChange => ({ tbl: 'foods', id, updatedAt, data: { id, name, updatedAt } })
+const bigFood = (id: string, size: number, updatedAt = 1): SyncChange => ({ tbl: 'foods', id, updatedAt, data: { id, name: 'x'.repeat(size), updatedAt } })
 
 let ana: string
 let beto: string
@@ -172,5 +173,90 @@ describe('sincronización: seguridad y validación', () => {
       { tbl: 'settings', id: 'main', data: { id: 'main' }, updatedAt: 1 },
     ])
     expect(res.changes).toHaveLength(2)
+  })
+})
+
+describe('sincronización: cuota por cuenta', () => {
+  it('rechaza cuando se supera el máximo de registros y no guarda nada', async () => {
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT (SELECT id FROM users WHERE email = 'ana@correo.com'), 'foods', 'f-' || g::text,
+              jsonb_build_object('id', 'f-' || g::text), 1, nextval('records_seq')
+       FROM generate_series(1, $1) g`,
+      [SYNC_LIMITS.maxRecordsPerUser],
+    )
+    const res = await sync(ana, { cursor: 0, changes: [food('extra', 'x', 2)] })
+    expect(res.status).toBe(413)
+    expect((await res.json()).error).toMatch(/límite de almacenamiento/)
+    const [row] = (await pg.query<{ n: string }>('SELECT count(*)::text AS n FROM records')).rows
+    expect(Number(row!.n)).toBe(SYNC_LIMITS.maxRecordsPerUser)
+  })
+
+  it('permite borrar aunque la cuenta esté al límite', async () => {
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT (SELECT id FROM users WHERE email = 'ana@correo.com'), 'foods', 'f-' || g::text,
+              jsonb_build_object('id', 'f-' || g::text), 1, nextval('records_seq')
+       FROM generate_series(1, $1) g`,
+      [SYNC_LIMITS.maxRecordsPerUser],
+    )
+    const res = await sync(ana, { cursor: 0, changes: [{ tbl: 'foods', id: 'f-1', data: null, updatedAt: 2 }] })
+    expect(res.status).toBe(200)
+  })
+
+  it('rechaza cuando se supera el tamaño máximo y no guarda nada', async () => {
+    const [user] = (await pg.query<{ id: string }>("SELECT id FROM users WHERE email = 'ana@correo.com'")).rows
+    const payload = { id: 'big', name: 'x'.repeat(240_000), updatedAt: 1 }
+    for (let i = 0; i < 88; i++) {
+      await pg.query(
+        `INSERT INTO records (user_id, tbl, id, data, updated_at, seq) VALUES ($1, 'foods', $2, $3::jsonb, 1, nextval('records_seq'))`,
+        [user!.id, `b-${i}`, JSON.stringify({ ...payload, id: `b-${i}` })],
+      )
+    }
+    const res = await sync(ana, { cursor: 0, changes: [bigFood('over', 120_000, 2)] })
+    expect(res.status).toBe(413)
+    expect((await ok(ana, 0)).changes.filter((c) => c.id === 'over')).toEqual([])
+  })
+
+  it('la cuota es por cuenta: no afecta a otros usuarios', async () => {
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT (SELECT id FROM users WHERE email = 'ana@correo.com'), 'foods', 'f-' || g::text,
+              jsonb_build_object('id', 'f-' || g::text), 1, nextval('records_seq')
+       FROM generate_series(1, $1) g`,
+      [SYNC_LIMITS.maxRecordsPerUser],
+    )
+    expect((await sync(ana, { cursor: 0, changes: [food('extra', 'x', 2)] })).status).toBe(413)
+    expect((await sync(beto, { cursor: 0, changes: [food('b1', 'ok', 2)] })).status).toBe(200)
+  })
+
+  it('también limita las lápidas acumuladas', async () => {
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq)
+       SELECT (SELECT id FROM users WHERE email = 'ana@correo.com'), 'foods', 't-' || g::text,
+              NULL, 1, nextval('records_seq')
+       FROM generate_series(1, $1) g`,
+      [SYNC_LIMITS.maxRowsPerUser],
+    )
+    const res = await sync(ana, { cursor: 0, changes: [{ tbl: 'foods', id: 'nueva', data: null, updatedAt: 2 }] })
+    expect(res.status).toBe(413)
+  })
+
+  it('purga las lápidas viejas del servidor, pero no las recientes', async () => {
+    const [user] = (await pg.query<{ id: string }>("SELECT id FROM users WHERE email = 'ana@correo.com'")).rows
+    const old = Date.now() - 31 * 24 * 3600 * 1000
+    // Lápida con fecha de cliente antigua pero aceptada ahora: no debe borrarse (el reloj del cliente no manda).
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, seq) VALUES ($1, 'foods', 'recent', NULL, $2, nextval('records_seq'))`,
+      [user!.id, old],
+    )
+    await pg.query(
+      `INSERT INTO records (user_id, tbl, id, data, updated_at, updated_server_at, seq)
+       VALUES ($1, 'foods', 'gone', NULL, 1, now() - interval '31 days', nextval('records_seq'))`,
+      [user!.id],
+    )
+    expect((await sync(ana, { cursor: 0, changes: [] })).status).toBe(200)
+    const rows = (await pg.query<{ id: string }>('SELECT id FROM records ORDER BY id')).rows.map((r) => r.id)
+    expect(rows).toEqual(['recent'])
   })
 })

@@ -20,6 +20,12 @@ export const httpTransport: Transport = async (request, signal) => {
     throw new SyncError('offline', 'Sin conexión con el servidor.')
   }
   if (response.status === 401) throw new SyncError('auth', 'La sesión venció.')
+  if (response.status === 413) {
+    // La cuenta llegó a su cuota: reintentar no sirve hasta que se borren datos.
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    const message = typeof body?.error === 'string' ? body.error : 'Tu cuenta llegó al límite de almacenamiento.'
+    throw new SyncError('quota', message)
+  }
   if (!response.ok) throw new SyncError('server', 'El servidor no pudo sincronizar. Se reintentará.')
   const data = (await response.json().catch(() => null)) as SyncResponse | null
   // La señal puede abortar mientras se lee el cuerpo: eso también es una cancelación, no un error del servidor.
