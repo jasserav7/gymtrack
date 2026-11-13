@@ -51,7 +51,9 @@ export function AppShell() {
   const maxWidth = inSession ? 'max-w-2xl' : pathname === '/ajustes' ? 'max-w-5xl' : 'max-w-4xl'
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="vt-sidebar hidden w-56 shrink-0 border-r border-zinc-800 p-4 md:block">
+      {/* Tamaño fijo (alto de pantalla) y pegada arriba: así su caja es idéntica en todas las rutas y la
+          transición entre pantallas no la deforma (antes se estiraba a la altura de cada página). */}
+      <aside className="vt-sidebar hidden h-dvh w-56 shrink-0 self-start overflow-y-auto border-r border-zinc-800 p-4 md:sticky md:top-0 md:block">
         <Link
           to="/"
           viewTransition

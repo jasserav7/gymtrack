@@ -339,9 +339,16 @@ label,
 }
 
 /* Transición entre pantallas (View Transitions): un fundido corto; la navegación y la barra del temporizador
-   tienen nombre propio para que no parpadeen al cambiar de ruta. */
-::view-transition-old(root),
-::view-transition-new(root) {
+   tienen nombre propio para que no parpadeen al cambiar de ruta. Todas las capas (la pantalla y las que tienen
+   nombre) usan la misma duración y curva, para que se mueva todo a la vez y de forma uniforme.
+   Las capas con nombre deben tener SIEMPRE el mismo tamaño en todas las rutas: si cambia, el navegador anima
+   el tamaño y estira el texto de la instantánea. */
+::view-transition-group(*) {
+  animation-duration: 0.18s;
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
   animation-duration: 0.18s;
   animation-timing-function: var(--ease-out);
 }
