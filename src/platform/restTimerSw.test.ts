@@ -29,7 +29,7 @@ function loadSw(opts: { clients?: FakeClient[]; showFails?: boolean } = {}) {
         if (opts.showFails) throw new TypeError('sin permiso')
         shown.push({ title, options })
       },
-      getNotifications: async () => shown.map(() => ({ close: () => closedByPush.push(true) })),
+      getNotifications: async () => shown.map((n) => ({ tag: String(n.options.tag), close: () => closedByPush.push(true) })),
     },
   }
   // El script usa `self`, `setTimeout` y `Date` como globales; se inyectan los (falsos) del test.
@@ -166,6 +166,19 @@ describe('rest-timer-sw: push del servidor (iPhone)', () => {
     expect(sw.shown[0]!.title).toBe('Descanso terminado')
     expect(sw.shown[0]!.options.silent).toBe(false)
     expect(sw.closedByPush).toHaveLength(0)
+  })
+
+  it('cada push usa una etiqueta distinta y cierra el aviso anterior (Safari no soporta renotify)', async () => {
+    const sw = loadSw({ clients: [] })
+    sw.push()
+    await sw.settle(0)
+    vi.setSystemTime(1_060_000)
+    sw.push()
+    await sw.settle(0)
+    expect(sw.shown).toHaveLength(2)
+    expect(sw.shown[0]!.options.tag).not.toBe(sw.shown[1]!.options.tag)
+    expect(String(sw.shown[1]!.options.tag).startsWith('rest-timer')).toBe(true)
+    expect(sw.closedByPush.length).toBeGreaterThanOrEqual(1) // el primero se cerró antes de mostrar el segundo
   })
 
   it('con la app a la vista lo muestra en silencio y lo cierra enseguida (Safari exige mostrar siempre)', async () => {

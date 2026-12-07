@@ -78,12 +78,19 @@ self.addEventListener('push', (event) => {
       pendingEndAt = null // el servidor ya avisó: el aviso local no debe repetirlo
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const visible = windows.some((client) => client.visibilityState === 'visible')
+      // Safari no soporta `renotify`: una notificación con la misma etiqueta que otra que sigue en el Centro de
+      // notificaciones la REEMPLAZA EN SILENCIO. Por eso se cierran las de descanso anteriores y cada aviso lleva
+      // una etiqueta única: así el sistema lo trata como nuevo y suena.
+      const closeOld = async () => {
+        const shown = await self.registration.getNotifications()
+        for (const n of shown) if (n.tag && n.tag.indexOf(REST_TAG) === 0) n.close()
+      }
+      await closeOld()
       await self.registration.showNotification('Descanso terminado', {
         body: 'Ya puedes hacer tu siguiente serie.',
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
-        tag: REST_TAG,
-        renotify: !visible,
+        tag: REST_TAG + '-' + Date.now(),
         silent: visible,
         vibrate: [250, 120, 250, 120, 250],
         lang: 'es',
@@ -91,8 +98,7 @@ self.addEventListener('push', (event) => {
       })
       if (visible) {
         await wait(1200)
-        const shown = await self.registration.getNotifications({ tag: REST_TAG })
-        for (const n of shown) n.close()
+        await closeOld()
       }
     })(),
   )
