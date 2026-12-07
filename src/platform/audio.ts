@@ -1,7 +1,9 @@
 // Audio del temporizador. En iOS el audio solo funciona tras un gesto del usuario:
 // `unlockAudio()` se llama al iniciar la sesión y al marcar cada serie (ambos son gestos).
 
+import { isIOSDevice } from '../lib/platform'
 import { DEFAULT_SOUND_STYLE, tonesFor, type SoundStyle } from '../lib/sounds'
+import { renderTones, toWav } from '../lib/wav'
 
 type AudioCtor = typeof AudioContext
 
@@ -45,8 +47,79 @@ function getCtor(): AudioCtor | undefined {
   return w.AudioContext ?? w.webkitAudioContext
 }
 
+// iPhone: el audio web (Web Audio) se silencia con el interruptor de silencio y Safari lo suspende solo, y desde un
+// temporizador (sin tocar la pantalla) no se puede reanudar. Un <audio> normal, en cambio, suena aunque el iPhone
+// esté en silencio y, una vez desbloqueado con un toque, se puede reproducir después sin gesto. Por eso en iOS el aviso
+// es un <audio> con el mismo sonido sintetizado (`lib/wav.ts`); Web Audio queda de respaldo.
+const useMediaElement =
+  typeof navigator !== 'undefined' && isIOSDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+let media: HTMLAudioElement | null = null
+let mediaStyle: SoundStyle | null = null
+let beeping = false
+const urls = new Map<SoundStyle, string>()
+
+function urlFor(style: SoundStyle): string {
+  let url = urls.get(style)
+  if (!url) {
+    url = URL.createObjectURL(new Blob([toWav(renderTones(tonesFor(style)))], { type: 'audio/wav' }))
+    urls.set(style, url)
+  }
+  return url
+}
+
+/** Desbloquea el <audio> con un gesto: lo reproduce en mudo un instante, para poder usarlo luego sin tocar la pantalla. */
+function unlockMedia(): void {
+  try {
+    media ??= new Audio()
+    const el = media
+    if (el.dataset.unlocked === '1') return
+    el.src = urlFor(DEFAULT_SOUND_STYLE)
+    mediaStyle = DEFAULT_SOUND_STYLE
+    el.muted = true
+    void el
+      .play()
+      .then(() => {
+        el.dataset.unlocked = '1'
+        if (!beeping) el.pause() // si ya empezó el aviso real, no se corta
+        el.muted = false
+      })
+      .catch(() => {
+        el.muted = false
+      })
+  } catch {
+    /* sin audio disponible */
+  }
+}
+
+/** Reproduce el aviso con el <audio>; devuelve false si no se pudo (entonces se usa Web Audio). */
+function playMedia(style: SoundStyle): boolean {
+  const el = media
+  if (!useMediaElement || !el || el.dataset.unlocked !== '1') return false
+  try {
+    beeping = true
+    el.muted = false
+    if (mediaStyle !== style) {
+      el.src = urlFor(style)
+      mediaStyle = style
+    }
+    el.currentTime = 0
+    void el.play().catch(() => {
+      beeping = false
+      playWebAudio(style)
+    })
+    setTimeout(() => {
+      beeping = false
+    }, 3000)
+    return true
+  } catch {
+    beeping = false
+    return false
+  }
+}
+
 /** Crea/reanuda el AudioContext y reproduce un buffer silencioso (desbloqueo en iOS). */
 export function unlockAudio(): void {
+  if (useMediaElement) unlockMedia()
   try {
     const Ctor = getCtor()
     if (!Ctor) return
@@ -63,6 +136,11 @@ export function unlockAudio(): void {
 
 /** Reproduce el sonido del temporizador con el estilo elegido. No hace nada si el audio no se pudo desbloquear. */
 export function playBeep(style: SoundStyle = DEFAULT_SOUND_STYLE): void {
+  if (playMedia(style)) return
+  playWebAudio(style)
+}
+
+function playWebAudio(style: SoundStyle): void {
   try {
     if (!ctx) return
     if (ctx.state === 'suspended') void ctx.resume()
