@@ -35,6 +35,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Las pantallas de arranque de iOS (public/splash) las pide Safari por su cuenta: no se precargan en los demás dispositivos.
+        globIgnores: ['splash/**'],
         navigateFallback: '/index.html',
         // La API nunca se sirve desde la caché ni se reemplaza por index.html.
         navigateFallbackDenylist: [/^\/api\//],
