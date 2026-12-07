@@ -14,14 +14,6 @@ import { MealSection } from './MealSection'
 
 type DialogState = { category: MealCategory; entry?: MealEntry } | null
 
-/** Color de cada tipo de día: entreno terracota, descanso activo verde, descanso violeta. */
-const DAY_TYPE_TONE: Record<DayType, string> = {
-  entreno: '#d27f5f',
-  entreno_cardio: '#dba062',
-  descanso_activo: '#8fae7b',
-  descanso: '#a99ee0',
-}
-
 function Chevron({ dir }: { dir: 'left' | 'right' }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -124,7 +116,7 @@ export function TodayPage() {
         <SegmentedControl
           ariaLabel="Tipo de día"
           value={dayType}
-          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: DAY_TYPE_SHORT[t], tone: DAY_TYPE_TONE[t] }))}
+          options={DAY_TYPES.map((t) => ({ value: t, label: DAY_TYPE_LABELS[t], short: DAY_TYPE_SHORT[t] }))}
           onChange={(t) => void chooseDayType(t)}
         />
         {(dayType === 'entreno_cardio' || dayType === 'descanso_activo') && (
