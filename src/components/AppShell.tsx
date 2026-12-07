@@ -17,21 +17,22 @@ const ICONS: Record<string, ReactNode> = {
   ),
 }
 
-/** Cada sección tiene su color: comidas verde, entrenamiento dorado, progreso terracota, ajustes marfil. */
+/** Cada sección tiene su color: comidas verde, entrenamiento dorado, progreso terracota, ajustes violeta. */
 const LINKS = [
   { to: '/', label: 'Comidas', icon: 'hoy', tone: '#8fae7b' },
   { to: '/entrenamiento', label: 'Entreno', icon: 'entreno', tone: '#c9a36b' },
   { to: '/progreso', label: 'Progreso', icon: 'progreso', tone: '#d27f5f' },
-  { to: '/ajustes', label: 'Ajustes', icon: 'ajustes', tone: '#cbc6bc' },
+  { to: '/ajustes', label: 'Ajustes', icon: 'ajustes', tone: '#a99ee0' },
 ] as const
 
-type Section = 'food' | 'train' | 'progress' | 'gold'
+type Section = 'food' | 'train' | 'progress' | 'settings' | 'gold'
 
 /** Color de acento de la pantalla (variables `--sec-*` de `index.css`, que se leen desde `<html data-section>`). */
 function sectionFor(pathname: string): Section {
   if (pathname === '/') return 'food'
   if (pathname.startsWith('/entrenamiento')) return 'train'
   if (pathname.startsWith('/progreso')) return 'progress'
+  if (pathname.startsWith('/ajustes')) return 'settings'
   return 'gold'
 }
 

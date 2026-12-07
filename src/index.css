@@ -40,7 +40,7 @@
   --color-zinc-950: #0f0e0d;
 }
 
-/* Cada sección de la app tiene su color de acento: comidas verde, entrenamiento dorado, progreso terracota (Ajustes y acceso usan el dorado por defecto).
+/* Cada sección de la app tiene su color de acento: comidas verde, entrenamiento dorado, progreso terracota, ajustes violeta (el acceso usa el dorado por defecto).
    Las clases `emerald-*` de Tailwind (que ya estaban por todo el código) apuntan a la escala `--sec-*` de la
    sección activa, así que todo lo que se ve «de acento» cambia de color con la pantalla sin tocar cada componente.
    `inline` hace que las utilidades lean `var(--sec-500)` en el elemento, no un valor fijado en :root. */
@@ -135,6 +135,23 @@ html[data-section='progress'],
   --sec-800: #5c2f23;
   --sec-900: #3d211a;
   --sec-950: #2a1710;
+}
+
+/* Ajustes: violeta suave. */
+html[data-section='settings'],
+[data-section='settings'] {
+  --wash: #1b1828;
+  --sec-50: #f6f5fd;
+  --sec-100: #ebe8fa;
+  --sec-200: #d8d3f4;
+  --sec-300: #c0b8ec;
+  --sec-400: #a99ee0;
+  --sec-500: #8e82c8;
+  --sec-600: #7468ad;
+  --sec-700: #5b5188;
+  --sec-800: #433c66;
+  --sec-900: #2d2945;
+  --sec-950: #1d1a2e;
 }
 
 html {
