@@ -47,7 +47,7 @@ function RoutineDetail({ template, exercises, canStart }: { template: Template; 
         <Link viewTransition to="/entrenamiento" className="btn btn-ghost" aria-label="Volver a Entrenamiento">
           ←
         </Link>
-        <h1 className="min-w-0 truncate text-xl font-bold uppercase tracking-wide">{template.title || 'Rutina sin título'}</h1>
+        <h1 className="min-w-0 truncate font-display text-xl font-semibold uppercase tracking-[0.1em]">{template.title || 'Rutina sin título'}</h1>
       </header>
 
       <div className="@container">

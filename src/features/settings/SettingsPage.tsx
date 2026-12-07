@@ -10,7 +10,7 @@ export function SettingsPage() {
   if (settings === undefined) return null
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-bold">Ajustes</h1>
+      <h1 className="screen-title mb-5 pt-2">Ajustes</h1>
       <SettingsForm initial={settings ?? DEFAULT_SETTINGS} mode="settings" />
       <div className="mt-4 space-y-4">
         <AccountSection />
@@ -24,7 +24,7 @@ export function SettingsPage() {
 export function OnboardingPage() {
   return (
     <main className="mx-auto max-w-5xl p-4 md:p-6">
-      <h1 className="text-3xl font-bold text-emerald-400">Bienvenido a GymTrack</h1>
+      <h1 className="screen-title">Bienvenido a GymTrack</h1>
       <p className="mb-4 mt-1 text-zinc-400">
         Cuéntanos tus datos para calcular tus metas. Todo se puede cambiar después en Ajustes.
       </p>

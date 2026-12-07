@@ -5,6 +5,8 @@ interface Option<T extends string> {
   label: string
   /** Etiqueta abreviada para contenedores muy estrechos (< 32 rem), para no partir el texto en dos líneas. */
   short?: string
+  /** Color CSS de la pastilla cuando esta opción está elegida (por defecto, el acento de la sección). */
+  tone?: string
 }
 
 interface Props<T extends string> {
@@ -35,13 +37,17 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="@container relative grid rounded-xl bg-zinc-800 p-1"
+      className="@container relative grid rounded-2xl bg-zinc-800 p-1"
       style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
     >
       <span
         aria-hidden="true"
-        className="segment-thumb absolute inset-y-1 left-1 rounded-lg bg-emerald-500"
-        style={{ width: `calc((100% - 0.5rem) / ${n})`, transform: `translateX(${index * 100}%)` }}
+        className="segment-thumb absolute inset-y-1 left-1 rounded-xl bg-emerald-500"
+        style={{
+          width: `calc((100% - 0.5rem) / ${n})`,
+          transform: `translateX(${index * 100}%)`,
+          backgroundColor: options[index]?.tone,
+        }}
       />
       {options.map((o) => {
         const selected = o.value === value
@@ -55,7 +61,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, a
             onClick={() => onChange(o.value)}
             onKeyDown={onKeyDown}
             aria-label={o.short ? o.label : undefined}
-            className={`relative z-10 min-h-11 cursor-pointer rounded-lg px-0.5 text-[12.5px] font-semibold leading-tight tracking-tight whitespace-nowrap transition-colors duration-200 ${
+            className={`relative z-10 min-h-11 cursor-pointer rounded-xl px-0.5 text-[12.5px] font-semibold leading-tight tracking-tight whitespace-nowrap transition-colors duration-200 ${
               selected ? 'text-zinc-950' : 'text-zinc-300 hover:text-zinc-100'
             }`}
           >

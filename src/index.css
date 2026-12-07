@@ -1,61 +1,133 @@
 @import "tailwindcss";
 
-/* Geist (variable) autoalojada: solo el subconjunto latino (cubre español) para que funcione sin conexión. */
+/* Tipografía. Títulos: Cinzel (variable, subconjunto latino, cubre español). Texto: la fuente del sistema en
+   Apple (SF Pro) y Inter autoalojada en el resto, para que se vea igual sin conexión. */
 @font-face {
-  font-family: 'Geist Variable';
+  font-family: 'Cinzel Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url('../node_modules/@fontsource-variable/cinzel/files/cinzel-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter Variable';
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url('../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2-variations');
+  src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @theme {
-  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', ui-sans-serif, system-ui,
+    sans-serif;
+  --font-display: 'Cinzel Variable', 'Trajan Pro', Georgia, serif;
 
-  /* Paleta: neutros cálidos (el fondo de la app es #191816) y un dorado de acento (#b18955).
-     Se redefinen las escalas `zinc` y `emerald` de Tailwind para que todas las clases existentes
-     (bg-zinc-900, text-emerald-400…) adopten la paleta sin tocar cada componente. */
+  /* Neutros cálidos: el fondo es casi negro (#0f0e0d) y las tarjetas un escalón más claro (#1a1918). */
   --color-zinc-50: #faf8f5;
   --color-zinc-100: #f2efe9;
   --color-zinc-200: #e3dfd7;
   --color-zinc-300: #cbc6bc;
-  --color-zinc-400: #a8a297; /* texto secundario: 6,6:1 sobre el fondo */
+  --color-zinc-400: #a8a297; /* texto secundario: 7:1 sobre el fondo */
   --color-zinc-500: #827c71;
   --color-zinc-600: #5c574f;
-  --color-zinc-700: #413d37;
-  --color-zinc-800: #302d29;
-  --color-zinc-900: #22201d;
-  --color-zinc-950: #191816;
+  --color-zinc-700: #3a3733;
+  --color-zinc-800: #262422;
+  --color-zinc-900: #1a1918;
+  --color-zinc-950: #0f0e0d;
+}
 
-  --color-emerald-50: #fbf6ec;
-  --color-emerald-100: #f4e9d3;
-  --color-emerald-200: #e8d3ab;
-  --color-emerald-300: #dbbb85;
-  --color-emerald-400: #c9a36b; /* acento sobre fondo oscuro (texto, bordes, foco) */
-  --color-emerald-500: #b18955; /* acento principal: botones y checks */
-  --color-emerald-600: #946f40;
-  --color-emerald-700: #75582f;
-  --color-emerald-800: #54402a;
-  --color-emerald-900: #3a2e20;
-  --color-emerald-950: #261e14;
+/* Cada sección de la app tiene su color de acento: comidas verde, entrenamiento terracota, el resto dorado.
+   Las clases `emerald-*` de Tailwind (que ya estaban por todo el código) apuntan a la escala `--sec-*` de la
+   sección activa, así que todo lo que se ve «de acento» cambia de color con la pantalla sin tocar cada componente.
+   `inline` hace que las utilidades lean `var(--sec-500)` en el elemento, no un valor fijado en :root. */
+@theme inline {
+  --color-emerald-50: var(--sec-50);
+  --color-emerald-100: var(--sec-100);
+  --color-emerald-200: var(--sec-200);
+  --color-emerald-300: var(--sec-300);
+  --color-emerald-400: var(--sec-400);
+  --color-emerald-500: var(--sec-500);
+  --color-emerald-600: var(--sec-600);
+  --color-emerald-700: var(--sec-700);
+  --color-emerald-800: var(--sec-800);
+  --color-emerald-900: var(--sec-900);
+  --color-emerald-950: var(--sec-950);
 }
 
 :root {
   color-scheme: dark;
+  --bg: #0f0e0d;
   /* Curvas de movimiento compartidas: salen rápido y se asientan (ease-out), con un leve rebote para confirmaciones. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+
+  /* Colores de tipo de día (también sirven de referencia fuera de las secciones). */
+  --tone-train: #d27f5f;
+  --tone-active: #8fae7b;
+  --tone-rest: #a99ee0;
+  --tone-gold: #c9a36b;
+
+  /* Dorado (Progreso, Ajustes, acceso): por defecto. El «lavado» es el tinte que se desvanece arriba de la pantalla. */
+  --wash: #17161f;
+  --sec-50: #fbf6ec;
+  --sec-100: #f4e9d3;
+  --sec-200: #e8d3ab;
+  --sec-300: #dbbb85;
+  --sec-400: #c9a36b;
+  --sec-500: #b18955;
+  --sec-600: #946f40;
+  --sec-700: #75582f;
+  --sec-800: #54402a;
+  --sec-900: #3a2e20;
+  --sec-950: #261e14;
+}
+
+/* Comidas: verde salvia. */
+html[data-section='food'],
+[data-section='food'] {
+  --wash: #18201a;
+  --sec-50: #f2f6ee;
+  --sec-100: #e0ead8;
+  --sec-200: #c3d6b6;
+  --sec-300: #a5c293;
+  --sec-400: #8fae7b;
+  --sec-500: #6f8d5d;
+  --sec-600: #587448;
+  --sec-700: #455a3a;
+  --sec-800: #33432c;
+  --sec-900: #26321f;
+  --sec-950: #182012;
+}
+
+/* Entrenamiento: terracota. */
+html[data-section='train'],
+[data-section='train'] {
+  --wash: #2a1b15;
+  --sec-50: #fbf1ec;
+  --sec-100: #f6ddd2;
+  --sec-200: #ecbca7;
+  --sec-300: #e09b80;
+  --sec-400: #d27f5f;
+  --sec-500: #c0674a;
+  --sec-600: #a4533a;
+  --sec-700: #82412d;
+  --sec-800: #5c2f23;
+  --sec-900: #3d211a;
+  --sec-950: #2a1710;
 }
 
 html {
   scroll-behavior: smooth;
   scrollbar-width: thin;
-  scrollbar-color: #413d37 transparent;
+  scrollbar-color: #3a3733 transparent;
   -webkit-tap-highlight-color: transparent;
   /* Evita que el contenido "salte" cuando aparece/desaparece la barra de scroll. */
   scrollbar-gutter: stable;
+  background: var(--bg);
 }
 
 html,
@@ -66,39 +138,67 @@ body,
 
 body {
   margin: 0;
-  background: #191816; /* zinc-950 */
+  /* Tinte de la sección arriba que se funde con el negro hacia abajo, como en la referencia. */
+  background: linear-gradient(180deg, var(--wash) 0, var(--bg) 30rem) no-repeat var(--bg);
   color: #f2efe9; /* zinc-100 */
   font-family: var(--font-sans);
-  /* Geist con sus formas por defecto, la tipografía de la referencia de diseño. */
-  font-feature-settings: 'calt', 'kern';
   -webkit-font-smoothing: antialiased;
   padding-top: env(safe-area-inset-top);
 }
 
-/* Títulos algo más compactos y firmes, como «Press de banca» en la referencia. */
-h1,
-h2 {
-  letter-spacing: -0.02em;
-}
-
-/* Sin el retardo de doble toque en móvil. */
-button,
-a,
-select,
-summary,
-label,
-[role='radio'] {
-  touch-action: manipulation;
+@layer base {
+  /* Títulos algo más compactos y firmes. */
+  h1,
+  h2 {
+    letter-spacing: -0.01em;
+  }
+  /* Sin el retardo de doble toque en móvil. */
+  button,
+  a,
+  select,
+  summary,
+  label,
+  [role='radio'] {
+    touch-action: manipulation;
+  }
 }
 
 :focus-visible {
-  outline: 2px solid #c9a36b;
+  outline: 2px solid var(--sec-400);
   outline-offset: 2px;
 }
 
 @layer components {
+  /* Título de pantalla: Cinzel en versales, fino y muy espaciado, del color de la sección. */
+  .screen-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.75rem;
+    line-height: 1.1;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--sec-400);
+    overflow-wrap: anywhere;
+  }
+  /* Etiqueta de bloque en Cinzel negrita (como «TU PRIMERA SEMANA» de la referencia). */
+  .display-label {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.8125rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sec-400);
+  }
+  /* Cifra grande: Cinzel ligero. */
+  .display-num {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-variant-numeric: lining-nums;
+    letter-spacing: 0;
+  }
+
   .card {
-    @apply rounded-2xl bg-zinc-900 p-4;
+    @apply rounded-3xl bg-zinc-900 p-4;
   }
   .input {
     @apply min-h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;
@@ -106,7 +206,7 @@ label,
     transition: border-color 0.15s var(--ease-out), background-color 0.15s;
   }
   .input:focus {
-    border-color: #c9a36b;
+    border-color: var(--sec-400);
   }
   .input[aria-invalid='true'] {
     @apply border-red-500;
@@ -117,7 +217,7 @@ label,
 
   /* Botones: el color cambia con suavidad y se "hunden" un poco al pulsar. */
   .btn {
-    @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-800 px-4 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-800 px-4 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50;
     transition:
       background-color 0.15s var(--ease-out),
       color 0.15s,
@@ -130,6 +230,14 @@ label,
   .btn-primary {
     @apply bg-emerald-500 text-zinc-950 hover:bg-emerald-400;
   }
+  /* Botón grande de la acción principal de una pantalla («Empezar entrenamiento»). */
+  .btn-cta {
+    @apply min-h-14 w-full rounded-2xl text-lg;
+  }
+  /* Píldora suave del color de la sección («+ Añadir»). */
+  .btn-soft {
+    @apply rounded-full bg-emerald-900/70 text-emerald-300 hover:bg-emerald-800/70;
+  }
   .btn-danger {
     @apply bg-red-600 text-white hover:bg-red-500;
   }
@@ -139,7 +247,34 @@ label,
 
   /* Selector segmentado: la pastilla se desliza entre opciones. */
   .segment-thumb {
-    transition: transform 0.3s var(--ease-out);
+    transition:
+      transform 0.3s var(--ease-out),
+      background-color 0.3s;
+  }
+
+  /* Navegación inferior flotante (móvil): píldora de vidrio con un disco que se desliza al elegir sección. */
+  .nav-pill {
+    background: rgb(38 36 34 / 0.78);
+    -webkit-backdrop-filter: blur(20px) saturate(1.3);
+    backdrop-filter: blur(20px) saturate(1.3);
+    border: 1px solid rgb(255 255 255 / 0.07);
+    box-shadow:
+      0 12px 32px rgb(0 0 0 / 0.55),
+      inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+  .nav-thumb {
+    transition:
+      transform 0.38s var(--ease-spring),
+      background-color 0.3s,
+      box-shadow 0.3s;
+  }
+  .nav-item {
+    transition:
+      color 0.25s,
+      transform 0.12s var(--ease-out);
+  }
+  .nav-item:active {
+    transform: scale(0.9);
   }
 
   /* Fila de serie: al completarla, el relleno barre de izquierda a derecha. */
@@ -153,7 +288,7 @@ label,
     inset: 0;
     z-index: -1;
     border-radius: 0.5rem;
-    background: rgb(177 137 85 / 0.14); /* dorado #b18955 muy tenue */
+    background: color-mix(in oklab, var(--sec-500) 16%, transparent);
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 0.34s var(--ease-out);
@@ -190,7 +325,19 @@ label,
     opacity: 0;
   }
 
-  /* Slider con relleno verde hasta el pulgar. */
+  /* Hoja de laurel del anillo de calorías: se «enciende» una a una al llenarse. */
+  .leaf {
+    fill: #343f2c;
+    transition: fill 0.5s var(--ease-out);
+  }
+  .leaf[data-lit='true'] {
+    fill: var(--sec-400);
+  }
+  .leaf[data-over='true'] {
+    fill: #d0704f;
+  }
+
+  /* Slider con relleno hasta el pulgar. */
   .slider {
     -webkit-appearance: none;
     appearance: none;
@@ -202,17 +349,17 @@ label,
   .slider::-webkit-slider-runnable-track {
     height: 6px;
     border-radius: 9999px;
-    background: linear-gradient(to right, #b18955 var(--p, 0%), #302d29 var(--p, 0%));
+    background: linear-gradient(to right, var(--sec-500) var(--p, 0%), #262422 var(--p, 0%));
   }
   .slider::-moz-range-track {
     height: 6px;
     border-radius: 9999px;
-    background: #302d29;
+    background: #262422;
   }
   .slider::-moz-range-progress {
     height: 6px;
     border-radius: 9999px;
-    background: #b18955;
+    background: var(--sec-500);
   }
   .slider::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -221,7 +368,7 @@ label,
     margin-top: -8px;
     border-radius: 9999px;
     background: #f2efe9;
-    border: 3px solid #b18955;
+    border: 3px solid var(--sec-500);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     transition:
       transform 0.15s var(--ease-out),
@@ -232,7 +379,7 @@ label,
     height: 16px;
     border-radius: 9999px;
     background: #f2efe9;
-    border: 3px solid #b18955;
+    border: 3px solid var(--sec-500);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     transition:
       transform 0.15s var(--ease-out),
@@ -240,11 +387,11 @@ label,
   }
   .slider:active::-webkit-slider-thumb {
     transform: scale(1.18);
-    box-shadow: 0 0 0 8px rgb(177 137 85 / 0.2);
+    box-shadow: 0 0 0 8px color-mix(in oklab, var(--sec-500) 22%, transparent);
   }
   .slider:active::-moz-range-thumb {
     transform: scale(1.18);
-    box-shadow: 0 0 0 8px rgb(177 137 85 / 0.2);
+    box-shadow: 0 0 0 8px color-mix(in oklab, var(--sec-500) 22%, transparent);
   }
 
   /* Diálogos: hoja que sube desde abajo en móvil, tarjeta centrada en pantallas grandes. */
@@ -256,8 +403,8 @@ label,
     overflow: hidden;
     padding: 0;
     border: 0;
-    border-radius: 1.25rem 1.25rem 0 0;
-    background: #22201d; /* zinc-900 */
+    border-radius: 1.75rem 1.75rem 0 0;
+    background: #1a1918; /* zinc-900 */
     color: #f2efe9;
     opacity: 0;
     transform: translateY(2.5rem);
@@ -285,7 +432,7 @@ label,
   @media (min-width: 40rem) {
     .sheet {
       margin: auto;
-      border-radius: 1.25rem;
+      border-radius: 1.75rem;
       transform: translateY(0.75rem) scale(0.98);
     }
   }
@@ -312,7 +459,7 @@ label,
 
 @keyframes slide-up {
   from {
-    transform: translateY(100%);
+    transform: translateY(120%);
   }
   to {
     transform: none;
@@ -331,10 +478,10 @@ label,
 }
 @keyframes glow {
   0% {
-    box-shadow: 0 0 0 0 rgb(201 163 107 / 0.55);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sec-400) 55%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 24px rgb(201 163 107 / 0);
+    box-shadow: 0 0 0 24px color-mix(in oklab, var(--sec-400) 0%, transparent);
   }
 }
 

@@ -44,7 +44,7 @@ export function AuthPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>
-        <h1 className="text-3xl font-bold text-emerald-400">GymTrack</h1>
+        <h1 className="screen-title text-center">GymTrack</h1>
         <p className="mt-1 text-zinc-400">Tus comidas y entrenamientos, guardados en tu cuenta.</p>
       </header>
 
@@ -158,7 +158,7 @@ function ForgotPassword({ initialEmail, onBack }: { initialEmail: string; onBack
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
       <header>
-        <h1 className="text-3xl font-bold text-emerald-400">GymTrack</h1>
+        <h1 className="screen-title text-center">GymTrack</h1>
         <p className="mt-1 text-zinc-400">Recupera el acceso a tu cuenta.</p>
       </header>
 

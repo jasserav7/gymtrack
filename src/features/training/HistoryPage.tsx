@@ -26,7 +26,7 @@ export function HistoryPage() {
         <Link viewTransition to="/entrenamiento" className="btn btn-ghost" aria-label="Volver">
           ←
         </Link>
-        <h1 className="text-xl font-bold">Historial</h1>
+        <h1 className="font-display text-xl font-medium uppercase tracking-[0.14em] text-emerald-400">Historial</h1>
       </header>
 
       {finished.length === 0 ? (

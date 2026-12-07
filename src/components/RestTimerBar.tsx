@@ -59,10 +59,10 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
 
   return (
     <div
-      className={`vt-timer timer-in fixed inset-x-0 z-20 border-t border-zinc-700 bg-zinc-900 shadow-2xl md:left-56 ${finished ? 'timer-done' : ''} ${
-        navHidden ? 'bottom-0' : 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0'
+      data-section="train"
+      className={`vt-timer timer-in fixed inset-x-3 z-20 overflow-hidden rounded-3xl border border-zinc-700/70 bg-zinc-900/95 shadow-2xl backdrop-blur md:left-[calc(14rem+0.75rem)] ${finished ? 'timer-done' : ''} ${
+        navHidden ? 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-3'
       }`}
-      style={navHidden ? { paddingBottom: 'env(safe-area-inset-bottom)' } : undefined}
       role="timer"
       aria-label="Descanso"
     >
@@ -73,7 +73,7 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
       <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
         {finished ? (
           <>
-            <div className="flex-1 text-center text-3xl font-bold text-emerald-400">¡Listo!</div>
+            <div className="display-label flex-1 text-center !text-2xl text-emerald-400">¡Listo!</div>
             <button type="button" className="btn btn-primary min-h-12 px-6 text-base" onClick={() => void repos.restTimer.clear()}>
               Cerrar
             </button>
@@ -88,7 +88,7 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
             >
               −15
             </button>
-            <div className="flex-1 text-center text-4xl font-semibold tabular-nums" aria-live="off">
+            <div className="display-num flex-1 text-center text-4xl tabular-nums" aria-live="off">
               {formatClock(secs)}
             </div>
             <button

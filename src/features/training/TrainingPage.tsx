@@ -2,14 +2,18 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { newId } from '../../data/defaults'
 import type { Template } from '../../data/types'
-import { repos, useActiveSession, useExercises, useTemplates } from '../../hooks/data'
+import { repos, useActiveSession, useExercises, useSessions, useTemplates } from '../../hooks/data'
+import { todayKey } from '../../lib/dates'
 import { duplicateTemplate, templateStats } from '../../lib/training'
+import { weekSummary } from '../../lib/week'
 import { startSession } from './startSession'
+import { WeekStrip } from './WeekStrip'
 
 export function TrainingPage() {
   const templates = useTemplates()
   const exercises = useExercises()
   const active = useActiveSession()
+  const sessions = useSessions()
   const navigate = useNavigate()
 
   if (templates === undefined || active === undefined) return null
@@ -26,12 +30,12 @@ export function TrainingPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-bold">Entrenamiento</h1>
+      <h1 className="screen-title pt-2">Entrenamiento</h1>
 
       {active && (
         <Link viewTransition
           to="/entrenamiento/sesion"
-          className="card flex items-center justify-between border border-emerald-500/50 bg-emerald-950/40"
+          className="card flex items-center justify-between border border-emerald-500/50 bg-emerald-950/60"
         >
           <span>
             <span className="block font-semibold text-emerald-300">Entrenamiento en curso</span>
@@ -41,15 +45,21 @@ export function TrainingPage() {
         </Link>
       )}
 
-      <button type="button" className="btn min-h-14 w-full justify-start gap-3 px-5 text-base" disabled={!!active} onClick={() => void start()}>
-        <span aria-hidden="true" className="text-2xl leading-none">
-          +
-        </span>
-        Empezar entrenamiento vacío
-      </button>
+      <section aria-labelledby="week-h" className="card space-y-5 p-5">
+        <h2 id="week-h" className="text-2xl font-semibold">
+          Esta semana
+        </h2>
+        <WeekStrip week={weekSummary(sessions ?? [], todayKey())} />
+        <button type="button" className="btn btn-primary btn-cta" disabled={!!active} onClick={() => void start()}>
+          <span aria-hidden="true" className="text-2xl font-light leading-none">
+            +
+          </span>
+          Empezar entrenamiento
+        </button>
+      </section>
 
       <section aria-labelledby="routines-h" className="space-y-3">
-        <h2 id="routines-h" className="text-xl font-semibold">
+        <h2 id="routines-h" className="text-2xl font-semibold">
           Rutinas
         </h2>
         <div className="grid grid-cols-2 gap-3">
@@ -68,7 +78,11 @@ export function TrainingPage() {
           </Link>
         </div>
 
-        <h3 className="pt-1 text-sm font-medium text-zinc-400">Mis rutinas ({templates.length})</h3>
+        {templates.length > 0 && (
+  <h3 className="pt-1 text-sm font-medium text-zinc-400">
+            {templates.length === 1 ? '1 rutina' : `${templates.length} rutinas`}
+          </h3>
+        )}
 
         {templates.length === 0 && (
           <p className="card text-sm text-zinc-400">Aún no tienes rutinas. Toca «Nueva rutina» para crear la primera, o empieza un entrenamiento vacío.</p>
@@ -115,11 +129,11 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
   return (
     // Toda la tarjeta abre el detalle: el título es un enlace que se estira sobre ella (`after:inset-0`) y
     // los botones (⋮, Empezar) van por encima (`relative z-10`) para seguir funcionando por separado.
-    <article className="card relative cursor-pointer space-y-3 transition-colors hover:bg-zinc-800/80" aria-label={template.title}>
+    <article className="card relative cursor-pointer space-y-3 border border-emerald-900/60 transition-colors hover:bg-zinc-800/80" aria-label={template.title}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-lg font-bold uppercase tracking-wide">
-            <Link viewTransition to={`/entrenamiento/rutina/${template.id}/detalle`} className="after:absolute after:inset-0 after:rounded-2xl">
+          <h3 className="font-display text-lg font-semibold uppercase tracking-[0.08em]">
+            <Link viewTransition to={`/entrenamiento/rutina/${template.id}/detalle`} className="after:absolute after:inset-0 after:rounded-3xl">
               {template.title}
             </Link>
           </h3>
@@ -158,7 +172,7 @@ function RoutineCard({ template, names, canStart, onStart, onDuplicate, onDelete
         </div>
       )}
 
-      <button type="button" className="btn btn-primary relative z-10 min-h-14 w-full text-base" disabled={!canStart} onClick={onStart}>
+      <button type="button" className="btn btn-primary btn-cta relative z-10 text-base" disabled={!canStart} onClick={onStart}>
         Empezar rutina
       </button>
       {!canStart && <p className="text-xs text-zinc-400">Termina tu entrenamiento en curso para empezar otro.</p>}

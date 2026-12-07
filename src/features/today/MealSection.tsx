@@ -12,16 +12,19 @@ export function MealSection({ category, entries, onAdd, onEdit }: Props) {
   const total = sumMacros(entries)
   const headingId = `meal-${category}`
   return (
-    <section className="card" aria-labelledby={headingId}>
+    <section className="card px-5" aria-labelledby={headingId}>
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 id={headingId} className="font-semibold">
+          <h2 id={headingId} className="text-xl font-medium">
             {MEAL_LABELS[category]}
           </h2>
-          <p className="text-xs tabular-nums text-zinc-400">{total.kcal} kcal</p>
+          {entries.length > 0 && <p className="text-sm tabular-nums text-zinc-400">{total.kcal} kcal</p>}
         </div>
-        <button type="button" className="btn" onClick={onAdd} aria-label={`Añadir a ${MEAL_LABELS[category]}`}>
-          + Añadir
+        <button type="button" className="btn btn-soft min-h-12 px-5 text-base" onClick={onAdd} aria-label={`Añadir a ${MEAL_LABELS[category]}`}>
+          <span aria-hidden="true" className="text-xl font-light leading-none">
+            +
+          </span>
+          Añadir
         </button>
       </div>
       {entries.length > 0 && (
