@@ -89,11 +89,11 @@
     "iad1"
   ],
   "functions": {
-    "api/**/*.ts": {
-      "maxDuration": 15
-    },
     "api/push/schedule.ts": {
       "maxDuration": 300
+    },
+    "api/**/*.ts": {
+      "maxDuration": 15
     }
   }
 }
