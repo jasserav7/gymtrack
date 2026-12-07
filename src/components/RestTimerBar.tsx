@@ -3,6 +3,7 @@ import { repos, useRestTimer } from '../hooks/data'
 import { useNow } from '../hooks/useNow'
 import { isSoundStyle } from '../lib/sounds'
 import { playBeep, vibrate } from '../platform/audio'
+import { cancelRestPush, scheduleRestPush } from '../platform/push'
 import { cancelRestNotification, scheduleRestNotification, showRestNotification } from '../platform/notify'
 import { adjustTimer, formatClock, isFinished, remainingFraction, remainingSec } from '../lib/timer'
 
@@ -28,6 +29,8 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
         await showRestNotification()
         void cancelRestNotification() // ya se avisó: el service worker no debe repetirlo
       }
+      // Con la app a la vista ya sonó aquí: el push del servidor sobra.
+      if (document.visibilityState === 'visible') void cancelRestPush()
     }
     const delay = endAt - Date.now()
     if (delay < -LATE_NOTIFY_LIMIT_MS) {
@@ -43,10 +46,14 @@ export function RestTimerBar({ navHidden = false }: { navHidden?: boolean }) {
   useEffect(() => {
     if (endAt === undefined) {
       void cancelRestNotification()
+      void cancelRestPush()
       return
     }
     void repos.settings.get().then((settings) => {
-      if (settings?.timerNotification ?? true) void scheduleRestNotification(endAt)
+      if (settings?.timerNotification ?? true) {
+        void scheduleRestNotification(endAt)
+        void scheduleRestPush(endAt) // iPhone: el servidor avisa con la app en segundo plano
+      }
     })
   }, [endAt])
 

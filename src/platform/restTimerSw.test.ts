@@ -13,6 +13,7 @@ function loadSw(opts: { clients?: FakeClient[]; showFails?: boolean } = {}) {
   const handlers: Record<string, Handler> = {}
   const shown: Array<{ title: string; options: Record<string, unknown> }> = []
   const opened: string[] = []
+  const closedByPush: boolean[] = []
   const self = {
     addEventListener: (type: string, fn: Handler) => {
       handlers[type] = fn
@@ -28,6 +29,7 @@ function loadSw(opts: { clients?: FakeClient[]; showFails?: boolean } = {}) {
         if (opts.showFails) throw new TypeError('sin permiso')
         shown.push({ title, options })
       },
+      getNotifications: async () => shown.map(() => ({ close: () => closedByPush.push(true) })),
     },
   }
   // El script usa `self`, `setTimeout` y `Date` como globales; se inyectan los (falsos) del test.
@@ -43,12 +45,13 @@ function loadSw(opts: { clients?: FakeClient[]; showFails?: boolean } = {}) {
     })
     return closed
   }
+  const push = () => handlers.push?.({ waitUntil: (p: Promise<unknown>) => waits.push(p) })
   /** Avanza el reloj simulado y deja terminar las tareas ya vencidas (sin esperar a las que aún no les toca). */
   const settle = async (ms: number) => {
     await vi.advanceTimersByTimeAsync(ms)
     for (let i = 0; i < 10; i++) await Promise.resolve()
   }
-  return { shown, opened, message, click, settle, waits }
+  return { shown, opened, closedByPush, message, click, push, settle, waits }
 }
 
 beforeEach(() => {
@@ -151,5 +154,26 @@ describe('rest-timer-sw: aviso de fin de descanso en segundo plano', () => {
     await withWindow.settle(0)
     expect(focus).toHaveBeenCalledOnce()
     expect(withWindow.opened).toEqual([])
+  })
+})
+
+describe('rest-timer-sw: push del servidor (iPhone)', () => {
+  it('con la app en segundo plano muestra el aviso con sonido y vibración', async () => {
+    const sw = loadSw({ clients: [] })
+    sw.push()
+    await sw.settle(0)
+    expect(sw.shown).toHaveLength(1)
+    expect(sw.shown[0]!.title).toBe('Descanso terminado')
+    expect(sw.shown[0]!.options.silent).toBe(false)
+    expect(sw.closedByPush).toHaveLength(0)
+  })
+
+  it('con la app a la vista lo muestra en silencio y lo cierra enseguida (Safari exige mostrar siempre)', async () => {
+    const sw = loadSw({ clients: [{ visibilityState: 'visible', focus: async () => {} }] })
+    sw.push()
+    await sw.settle(2000)
+    expect(sw.shown).toHaveLength(1)
+    expect(sw.shown[0]!.options.silent).toBe(true)
+    expect(sw.closedByPush).toHaveLength(1)
   })
 })

@@ -69,6 +69,35 @@ self.addEventListener('message', (event) => {
   )
 })
 
+/* Push del servidor (iPhone): con la app en segundo plano es el único aviso posible. Safari exige mostrar SIEMPRE
+ * una notificación por cada push (si no, retira la suscripción), así que con la app a la vista se muestra en
+ * silencio y se cierra enseguida: la propia página ya sonó. */
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      pendingEndAt = null // el servidor ya avisó: el aviso local no debe repetirlo
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const visible = windows.some((client) => client.visibilityState === 'visible')
+      await self.registration.showNotification('Descanso terminado', {
+        body: 'Ya puedes hacer tu siguiente serie.',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: REST_TAG,
+        renotify: !visible,
+        silent: visible,
+        vibrate: [250, 120, 250, 120, 250],
+        lang: 'es',
+        data: { url: '/entrenamiento/sesion' },
+      })
+      if (visible) {
+        await wait(1200)
+        const shown = await self.registration.getNotifications({ tag: REST_TAG })
+        for (const n of shown) n.close()
+      }
+    })(),
+  )
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = (event.notification.data && event.notification.data.url) || '/'

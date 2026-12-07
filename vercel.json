@@ -91,6 +91,9 @@
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 15
+    },
+    "api/push/schedule.ts": {
+      "maxDuration": 300
     }
   }
 }
