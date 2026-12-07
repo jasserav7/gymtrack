@@ -81,7 +81,7 @@ export function AppShell() {
         <Link
           to="/"
           viewTransition
-          className="mb-8 -mx-1 block rounded-lg px-1 pt-1 font-display text-lg font-medium uppercase tracking-[0.22em] text-[#c9a36b] transition-colors duration-200 hover:text-[#dbbb85]"
+          className="mb-8 -mx-1 block rounded-lg px-1 pt-1 font-display text-lg font-medium uppercase tracking-[0.22em] text-emerald-400 transition-colors duration-300 hover:text-emerald-300"
         >
           GymTrack
         </Link>
