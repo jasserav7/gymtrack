@@ -43,7 +43,9 @@ export function devApi(): Plugin {
         const route = url.pathname.replace(/^\/api\//, '').replace(/\/$/, '')
         if (!/^[\w-]+(\/[\w-]+)*$/.test(route)) return next()
         try {
-          const mod = (await server.ssrLoadModule(`/api/${route}.ts`)) as Record<string, unknown>
+          // Una ruta puede ser un archivo propio (/api/sync) o un archivo dinámico (/api/auth/[action].ts).
+          const dynamic = route.replace(/[^/]+$/, '[action]')
+          const mod = (await server.ssrLoadModule(`/api/${route}.ts`).catch(() => server.ssrLoadModule(`/api/${dynamic}.ts`))) as Record<string, unknown>
           const method = (req.method ?? 'GET').toUpperCase()
           const handler = METHODS.has(method) ? mod[method] : undefined
           if (typeof handler !== 'function') {
