@@ -7,6 +7,39 @@ type AudioCtor = typeof AudioContext
 
 let ctx: AudioContext | null = null
 
+/** Audio Session API (Safari 16.4+): decide si el sonido respeta el interruptor de silencio del iPhone. */
+interface AudioSessionLike {
+  type: string
+}
+function audioSession(): AudioSessionLike | undefined {
+  return (navigator as unknown as { audioSession?: AudioSessionLike }).audioSession
+}
+
+let restoreTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * En iPhone el audio web se silencia con el interruptor de silencio. Con la sesión de audio en `playback` el
+ * aviso se oye igual, como una alarma o un reproductor. Se usa solo mientras suena y después vuelve a `auto`,
+ * para no interrumpir la música del usuario el resto del tiempo.
+ */
+function playThroughSilentSwitch(durationSec: number): void {
+  const session = audioSession()
+  if (!session) return
+  try {
+    session.type = 'playback'
+    clearTimeout(restoreTimer)
+    restoreTimer = setTimeout(() => {
+      try {
+        session.type = 'auto'
+      } catch {
+        /* ignorar */
+      }
+    }, (durationSec + 0.5) * 1000)
+  } catch {
+    /* ignorar */
+  }
+}
+
 function getCtor(): AudioCtor | undefined {
   const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor }
   return w.AudioContext ?? w.webkitAudioContext
@@ -34,7 +67,9 @@ export function playBeep(style: SoundStyle = DEFAULT_SOUND_STYLE): void {
     if (!ctx) return
     if (ctx.state === 'suspended') void ctx.resume()
     const start = ctx.currentTime + 0.02
-    for (const tone of tonesFor(style)) {
+    const tones = tonesFor(style)
+    playThroughSilentSwitch(Math.max(...tones.map((t) => t.at + t.dur)))
+    for (const tone of tones) {
       const t = start + tone.at
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
