@@ -10,7 +10,7 @@ export interface WarmupStep {
   reps: number
 }
 
-/** Los del propietario: 60 % × 6 y 80 % × 2. Sirven de punto de partida para cualquiera. */
+/** 60 % × 6 y 80 % × 2: punto de partida para cualquiera. */
 export const DEFAULT_WARMUP: readonly WarmupStep[] = [
   { pct: 60, reps: 6 },
   { pct: 80, reps: 2 },

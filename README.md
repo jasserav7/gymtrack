@@ -72,7 +72,8 @@ Se definen en `.env.local` (ignorado por git) y, en producción, como variables 
 | `DATABASE_URL` | Sí | Postgres (Neon) con `sslmode=require`. |
 | `USDA_API_KEY` | No | Búsqueda en USDA; sin ella solo se usa Open Food Facts. |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | No | Correos de recuperar contraseña y verificación. La clave debe tener permiso solo de «Transactional email». |
-| `APP_URL` | No | Base de los enlaces de los correos en producción. |
+| `APP_URL` | En producción | Base de los enlaces de los correos. Sin ella, en producción no se envían. |
+| `VAPID_PRIVATE_KEY` | No | Firma los avisos push de iPhone. Si generas tu propio par, cambia también la clave pública en `src/platform/pushKey.ts`. |
 | `MAIL_DRY_RUN=1` | No | Solo en local: imprime los correos en la consola en vez de enviarlos. |
 
 > Nunca subas `.env.local`. Si una clave se expone, revócala y crea otra.
@@ -130,4 +131,9 @@ src/
 
 ## Seguridad
 
-Para reportar un problema de seguridad, escribe al autor en privado en lugar de abrir un issue público. Las claves nunca se guardan en el repositorio: `.gitignore` excluye `.env*`, llaves y archivos locales.
+- **Cuentas:** contraseñas con argon2id; sesiones en cookie `HttpOnly` de las que solo se guarda el hash; enlaces de correo de un solo uso.
+- **Aislamiento:** cada consulta se acota al usuario de la sesión, con cuotas por cuenta.
+- **Abuso:** límites atómicos en inicio de sesión, registro, correo, sincronización y búsquedas.
+- **Navegador:** Content-Security-Policy estricta, HSTS y comprobación de origen en las peticiones que cambian datos.
+
+Para reportar un problema, sigue [SECURITY.md](./SECURITY.md). Las claves nunca se guardan en el repositorio: `.gitignore` excluye `.env*`, llaves y archivos locales.

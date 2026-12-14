@@ -1,7 +1,7 @@
 import { DEFAULT_FACTORS, DEFAULT_WEEK_MAP } from '../lib/nutrition'
 import type { Settings } from './types'
 
-/** Ajustes iniciales (datos de ejemplo del usuario). Se editan en Onboarding/Ajustes. */
+/** Ajustes iniciales de ejemplo. Se editan en Onboarding/Ajustes. */
 export const DEFAULT_SETTINGS: Settings = {
   id: 'main',
   onboarded: false,
