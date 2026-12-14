@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { resetPassword, verifyEmail } from './authApi'
+import { useAuth } from './AuthContext'
 import type { EmailLink } from './emailLink'
 
 const MIN_PASSWORD = 10
@@ -18,16 +19,23 @@ export function EmailLinkPage({ link }: { link: EmailLink }) {
   )
 }
 
+type VerifyState = { kind: 'working' } | { kind: 'login' } | { kind: 'done' } | { kind: 'error'; message: string }
+
+const toState = (r: Awaited<ReturnType<typeof verifyEmail>>): VerifyState =>
+  r.ok ? { kind: 'done' } : r.loginRequired ? { kind: 'login' } : { kind: 'error', message: r.error }
+
 function VerifyEmail({ token }: { token: string }) {
-  const [state, setState] = useState<{ kind: 'working' } | { kind: 'done' } | { kind: 'error'; message: string }>({ kind: 'working' })
+  const [state, setState] = useState<VerifyState>({ kind: 'working' })
   // StrictMode ejecuta los efectos dos veces en desarrollo: el enlace es de un solo uso y no debe gastarse dos veces.
   const started = useRef(false)
 
   useEffect(() => {
     if (started.current) return
     started.current = true
-    void verifyEmail(token).then((r) => setState(r.ok ? { kind: 'done' } : { kind: 'error', message: r.error }))
+    void verifyEmail(token).then((r) => setState(toState(r)))
   }, [token])
+
+  if (state.kind === 'login') return <LoginToVerify token={token} onResult={setState} />
 
   return (
     <section className="card space-y-4" aria-live="polite">
@@ -53,6 +61,77 @@ function VerifyEmail({ token }: { token: string }) {
         </button>
       )}
     </section>
+  )
+}
+
+/** El enlace se abrió sin la sesión de esa cuenta (otro navegador o dispositivo): se pide entrar para confirmar. */
+function LoginToVerify({ token, onResult }: { token: string; onResult: (state: VerifyState) => void }) {
+  const { signIn } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    setError(null)
+    setBusy(true)
+    const failed = await signIn(email, password)
+    if (failed) {
+      setBusy(false)
+      return setError(failed)
+    }
+    const next = toState(await verifyEmail(token))
+    setBusy(false)
+    if (next.kind === 'login') return setError('Este enlace es de otra cuenta. Entra con el correo al que llegó.')
+    onResult(next)
+  }
+
+  return (
+    <form className="card space-y-4" onSubmit={(e) => void submit(e)} noValidate>
+      <h2 className="text-lg font-semibold">Inicia sesión para confirmar tu correo</h2>
+      <p className="text-sm text-zinc-300">
+        Usa la cuenta del correo donde recibiste este enlace. Si tú no la creaste, cierra esta página.
+      </p>
+      <div>
+        <label htmlFor="verify-email" className="label">
+          Correo
+        </label>
+        <input
+          id="verify-email"
+          type="email"
+          className="input"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+      <div>
+        <label htmlFor="verify-password" className="label">
+          Contraseña
+        </label>
+        <input
+          id="verify-password"
+          type="password"
+          className="input"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-950 p-3 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+        {busy ? 'Confirmando…' : 'Entrar y confirmar'}
+      </button>
+      <button type="button" className="btn btn-ghost w-full" onClick={goHome}>
+        Volver al inicio
+      </button>
+    </form>
   )
 }
 

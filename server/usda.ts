@@ -1,13 +1,16 @@
 // Búsqueda de alimentos genéricos en USDA FoodData Central (dominio público). La clave vive solo en el servidor.
 import { getDb } from './db.ts'
 import { fail, json } from './http.ts'
-import { refundSlot, takeSlot } from './rateLimit.ts'
+import { refundSlot, takeSlot, takeSlots } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
 const ENDPOINT = 'https://api.nal.usda.gov/fdc/v1/foods/search'
 const MAX_PER_MINUTE = 30
 /** La clave es compartida: un tope global evita que una sola cuenta agote la cuota de todos. */
 const MAX_GLOBAL_PER_MINUTE = 120
+// La cuota de la clave es por hora (unas 1000): se cuentan solo las consultas que llegan a USDA (las de caché no).
+const MAX_CALLS_PER_USER_PER_HOUR = 100
+const MAX_GLOBAL_PER_HOUR = 800
 /** Una búsqueda repetida se sirve de caché durante un día: no gasta cuota ni llama a USDA. */
 const CACHE_TTL_SECONDS = 24 * 60 * 60
 
@@ -97,7 +100,16 @@ export async function handleUsdaSearch(request: Request): Promise<Response> {
   )
   if (cached[0]) return json({ foods: cached[0].foods })
 
-  if (!(await takeSlot(db, 'usda:global:minute', MAX_GLOBAL_PER_MINUTE, 60))) {
+  const userHour = `usda:hour:${user.id}`
+  if (!(await takeSlot(db, userHour, MAX_CALLS_PER_USER_PER_HOUR, 3600))) {
+    return fail(429, 'Hiciste muchas búsquedas nuevas en USDA. Inténtalo más tarde.')
+  }
+  const global = [
+    { bucket: 'usda:global:minute', max: MAX_GLOBAL_PER_MINUTE, windowSeconds: 60 },
+    { bucket: 'usda:global:hour', max: MAX_GLOBAL_PER_HOUR, windowSeconds: 3600 },
+  ]
+  if (!(await takeSlots(db, global))) {
+    await refundSlot(db, userHour)
     return fail(429, 'Demasiadas búsquedas en general. Espera un momento.')
   }
 

@@ -207,7 +207,7 @@ async function doSync(
   let hasMore = false
   for (const chunk of chunked(outgoing.changes)) {
     check()
-    const response = await transport({ cursor, changes: chunk }, signal)
+    const response = await transport({ userId, cursor, changes: chunk }, signal)
     check()
     received += await applyRemote(db, response.changes, check)
     cursor = response.cursor
@@ -215,7 +215,7 @@ async function doSync(
   }
   while (hasMore) {
     check()
-    const response = await transport({ cursor, changes: [] }, signal)
+    const response = await transport({ userId, cursor, changes: [] }, signal)
     check()
     received += await applyRemote(db, response.changes, check)
     cursor = response.cursor

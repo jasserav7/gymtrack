@@ -91,6 +91,24 @@ describe('búsqueda USDA', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('una cuenta no pasa de 100 consultas nuevas por hora; las de caché siguen funcionando', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(USDA_BODY), { status: 200 })))
+    expect((await search(ana, 'arroz')).status).toBe(200)
+    await pg.query(`UPDATE rate_counters SET count = 100 WHERE bucket LIKE 'usda:hour:%'`)
+
+    expect((await search(ana, 'algo nuevo')).status).toBe(429)
+    expect((await search(ana, 'arroz')).status).toBe(200) // en caché
+    expect((await search(beto, 'algo nuevo')).status).toBe(200) // otra cuenta
+  })
+
+  it('el tope global por hora queda por debajo de la cuota de la clave', async () => {
+    await pg.query(`INSERT INTO rate_counters (bucket, window_start, count) VALUES ('usda:global:hour', now(), 800)`)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(USDA_BODY), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await search(ana, 'algo nuevo')).status).toBe(429)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('si USDA falla, el turno global no se gasta', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('caído', { status: 500 })))
     expect((await search(ana, 'arroz')).status).toBe(502)

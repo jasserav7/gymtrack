@@ -146,14 +146,20 @@ export async function handleChangePassword(request: Request): Promise<Response> 
   const userBucket = `password:user:${user.id}`
   if (!(await takeSlot(db, userBucket, PASSWORD_CHECKS_PER_USER, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
-  const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
+  const rows = await db.query<{ password_hash: string; credential_version: number }>(
+    `SELECT password_hash, credential_version FROM users WHERE id = $1`,
+    [user.id],
+  )
   if (!rows[0] || !(await verifyPassword(rows[0].password_hash, current))) return fail(401, 'La contraseña actual no es correcta.')
 
   // La versión sube en el mismo UPDATE que la contraseña: cualquier login en curso con la clave vieja no creará sesión.
-  await db.query(`UPDATE users SET password_hash = $1, credential_version = credential_version + 1 WHERE id = $2`, [
-    await hashPassword(next as string),
-    user.id,
-  ])
+  // Y solo se escribe si sigue siendo la versión verificada: un restablecimiento hecho entretanto no se pisa.
+  const updated = await db.query(
+    `UPDATE users SET password_hash = $1, credential_version = credential_version + 1
+     WHERE id = $2 AND credential_version = $3 RETURNING id`,
+    [await hashPassword(next as string), user.id, rows[0].credential_version],
+  )
+  if (!updated[0]) return fail(409, 'Tu contraseña cambió mientras tanto. Vuelve a iniciar sesión.')
   await deleteOtherSessions(db, user.id, token)
   // Esta sesión se conserva: se alinea con la versión nueva.
   await refreshSessionVersion(db, user.id, token)

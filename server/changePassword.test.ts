@@ -95,6 +95,29 @@ describe('cambiar contraseña', () => {
     expect(await alive(here)).toBe(true)
   })
 
+  it('si la clave se restableció mientras tanto, el cambio no la pisa', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    let armed = true
+    const gated: Db = {
+      query: async <T extends Row = Row>(text: string, params?: unknown[]) => {
+        // Justo antes de escribir: otra petición deja una clave distinta (lo que hace el restablecimiento).
+        if (armed && /UPDATE users SET password_hash/.test(text)) {
+          armed = false
+          await db.query(`UPDATE users SET password_hash = 'la-del-restablecimiento', credential_version = credential_version + 1`)
+        }
+        return db.query<T>(text, params)
+      },
+    }
+    setDb(gated)
+    try {
+      expect((await change(cookie, { current: PASSWORD, next: NEW_PASSWORD })).status).toBe(409)
+    } finally {
+      setDb(db)
+    }
+    const [row] = (await pg.query<{ password_hash: string }>('SELECT password_hash FROM users')).rows
+    expect(row!.password_hash).toBe('la-del-restablecimiento')
+  })
+
   it('con una actual incorrecta no cambia nada y cuenta como intento fallido (bloquea a los 5)', async () => {
     const cookie = cookieOf(await register('ana@correo.com'))
     for (let i = 0; i < 5; i++) expect((await change(cookie, { current: 'equivocada-equivocada', next: NEW_PASSWORD })).status).toBe(401)

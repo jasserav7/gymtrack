@@ -56,7 +56,28 @@ export async function resetBucket(db: Db, bucket: string): Promise<void> {
 /**
  * Devuelve un turno tomado. Se usa cuando el intento resultó correcto: igual que antes,
  * un inicio de sesión bueno no debe gastar el cupo de la IP (solo cuentan los fallos).
+ * Con `amount` negativo se carga de más (cuando lo gastado superó lo reservado).
  */
-export async function refundSlot(db: Db, bucket: string): Promise<void> {
-  await db.query(`UPDATE rate_counters SET count = GREATEST(count - 1, 0) WHERE bucket = $1`, [bucket])
+export async function refundSlot(db: Db, bucket: string, amount = 1): Promise<void> {
+  await db.query(`UPDATE rate_counters SET count = GREATEST(count - $2::int, 0) WHERE bucket = $1`, [bucket, amount])
+}
+
+export interface SlotRequest {
+  bucket: string
+  max: number
+  windowSeconds: number
+}
+
+/** Toma un turno de cada bucket, o de ninguno: si uno está lleno se devuelven los ya tomados. */
+export async function takeSlots(db: Db, slots: SlotRequest[], amount = 1): Promise<boolean> {
+  const taken: string[] = []
+  for (const slot of slots) {
+    if (!(await takeSlot(db, slot.bucket, slot.max, slot.windowSeconds, amount))) {
+      // El rechazado también sumó: se devuelve para que el contador refleje solo lo concedido.
+      for (const bucket of [...taken, slot.bucket]) await refundSlot(db, bucket, amount)
+      return false
+    }
+    taken.push(slot.bucket)
+  }
+  return true
 }

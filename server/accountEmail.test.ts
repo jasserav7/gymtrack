@@ -34,7 +34,7 @@ const forgot = async (email: unknown, headers?: Record<string, string>) => {
   return res
 }
 const reset = (token: unknown, password: unknown, headers?: Record<string, string>) => handleResetPassword(post('/api/auth/reset', { token, password }, headers))
-const verify = (token: unknown) => handleVerifyEmail(post('/api/auth/verify', { token }))
+const verify = (token: unknown, cookie?: string) => handleVerifyEmail(post('/api/auth/verify', { token }, cookie ? { cookie } : {}))
 const me = async (cookie: string) =>
   ((await (await handleMe(new Request(`${ORIGIN}/api/auth/me`, { headers: { cookie } }))).json()) as { user: { emailVerified: boolean } }).user
 
@@ -90,18 +90,31 @@ describe('verificar correo', () => {
     expect(outbox[0]!.text).toContain(`${ORIGIN}/verificar?token=`)
     expect((await me(cookie)).emailVerified).toBe(false)
 
-    expect((await verify(lastToken())).status).toBe(200)
+    expect((await verify(lastToken(), cookie)).status).toBe(200)
     expect((await me(cookie)).emailVerified).toBe(true)
   })
 
+  it('sin la sesión de esa cuenta no verifica ni gasta el enlace', async () => {
+    const cookie = cookieOf(await register('ana@correo.com'))
+    const token = lastToken()
+    const other = cookieOf(await register('beto@correo.com', { 'x-real-ip': '9.9.9.9' }))
+
+    for (const res of [await verify(token), await verify(token, other)]) {
+      expect(res.status).toBe(401)
+      expect(await res.json()).toMatchObject({ code: 'login_required' })
+    }
+    expect((await me(cookie)).emailVerified).toBe(false)
+    expect((await verify(token, cookie)).status).toBe(200)
+  })
+
   it('el enlace sirve una sola vez y de él solo se guarda el hash', async () => {
-    await register('ana@correo.com')
+    const cookie = cookieOf(await register('ana@correo.com'))
     const token = lastToken()
     const [row] = (await pg.query<{ token_hash: string }>('SELECT token_hash FROM email_tokens')).rows
     expect(row!.token_hash).not.toBe(token)
     expect(row!.token_hash).toMatch(/^[0-9a-f]{64}$/)
-    expect((await verify(token)).status).toBe(200)
-    expect((await verify(token)).status).toBe(400)
+    expect((await verify(token, cookie)).status).toBe(200)
+    expect((await verify(token, cookie)).status).toBe(400)
   })
 
   it('rechaza tokens inventados, vencidos o de otro tipo', async () => {
@@ -131,7 +144,7 @@ describe('verificar correo', () => {
     // Solo vale el último enlace.
     const first = /token=([\w-]+)/.exec(outbox[0]!.text)![1]!
     expect((await verify(first)).status).toBe(400)
-    expect((await verify(lastToken())).status).toBe(200)
+    expect((await verify(lastToken(), cookie)).status).toBe(200)
     expect(await (await resend()).json()).toEqual({ ok: true, alreadyVerified: true })
   })
 

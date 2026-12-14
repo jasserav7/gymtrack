@@ -6,7 +6,7 @@ import { getDb, type Db } from './db.ts'
 import { clientIp, crossSite, fail, json, readJson } from './http.ts'
 import { sendMail } from './mailer.ts'
 import { hashPassword, normalizeEmail, passwordError } from './passwords.ts'
-import { hashKey, isLimited, recordAttempt, refundSlot, resetBucket, takeSlot } from './rateLimit.ts'
+import { hashKey, isLimited, recordAttempt, refundSlot, resetBucket, takeSlot, takeSlots, type SlotRequest } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken, type AuthUser } from './sessions.ts'
 
 const HOUR = 3600
@@ -23,6 +23,12 @@ const BAD_LINKS_PER_IP = 20
 // un pico de registros no debe dejar a nadie sin poder recuperar su cuenta.
 const MAIL_GLOBAL_PER_DAY = 240
 const MAIL_VERIFY_PER_DAY = 140
+const MAIL_RESET_PER_DAY = 100
+// Parte del cupo de restablecer queda apartada para cuentas ya verificadas.
+const MAIL_RESET_UNVERIFIED_PER_DAY = 60
+// El tope por dirección sobrevive a borrar la cuenta y volver a registrarla; el de IP frena a quien use muchas direcciones.
+const VERIFY_PER_ADDRESS_PER_DAY = 5
+const VERIFY_PER_IP_PER_DAY = 20
 const DAY = 24 * 60 * 60
 
 const TOO_MANY = 'Demasiados intentos. Espera un rato e inténtalo de nuevo.'
@@ -46,26 +52,32 @@ function appUrl(request: Request): string {
 /** Manda el correo de verificación. Devuelve si se envió, si el tope global lo impidió o si Brevo falló. */
 export type VerificationSend = 'sent' | 'capped' | 'failed'
 
-async function takeMailSlot(db: Db, kind: 'verify' | 'reset'): Promise<boolean> {
-  if (!(await takeSlot(db, 'mail:global:day', MAIL_GLOBAL_PER_DAY, DAY))) return false
-  if (kind === 'verify' && !(await takeSlot(db, 'mail:verify:day', MAIL_VERIFY_PER_DAY, DAY))) {
-    await refundSlot(db, 'mail:global:day')
-    return false
-  }
-  return true
-}
+const daily = (bucket: string, max: number): SlotRequest => ({ bucket, max, windowSeconds: DAY })
 
-/** Devuelve el turno si el envío falló: un error de Brevo no debe gastar el presupuesto del día. */
-async function refundMailSlot(db: Db, kind: 'verify' | 'reset'): Promise<void> {
-  await refundSlot(db, 'mail:global:day')
-  if (kind === 'verify') await refundSlot(db, 'mail:verify:day')
+const verifySlots = (request: Request, email: string): SlotRequest[] => [
+  daily(`verify-mail:address-day:${hashKey(email)}`, VERIFY_PER_ADDRESS_PER_DAY),
+  daily(`verify-mail:ip-day:${hashKey(clientIp(request))}`, VERIFY_PER_IP_PER_DAY),
+  daily('mail:global:day', MAIL_GLOBAL_PER_DAY),
+  daily('mail:verify:day', MAIL_VERIFY_PER_DAY),
+]
+
+const resetSlots = (verified: boolean): SlotRequest[] => [
+  daily('mail:global:day', MAIL_GLOBAL_PER_DAY),
+  daily('mail:reset:day', MAIL_RESET_PER_DAY),
+  ...(verified ? [] : [daily('mail:reset-unverified:day', MAIL_RESET_UNVERIFIED_PER_DAY)]),
+]
+
+/** Devuelve los turnos si el envío falló: un error de Brevo no debe gastar el presupuesto del día. */
+async function refundMailSlots(db: Db, slots: SlotRequest[]): Promise<void> {
+  for (const { bucket } of slots) await refundSlot(db, bucket)
 }
 
 export async function sendVerificationEmail(db: Db, request: Request, user: Pick<AuthUser, 'id' | 'email'>): Promise<VerificationSend> {
-  if (!(await takeMailSlot(db, 'verify'))) return 'capped'
+  const slots = verifySlots(request, user.email)
+  if (!(await takeSlots(db, slots))) return 'capped'
   const token = await createEmailToken(db, user.id, 'verify', user.email)
   const sent = await sendMail({ to: user.email, ...verifyEmailMail(`${appUrl(request)}/verificar?token=${token}`) })
-  if (!sent) await refundMailSlot(db, 'verify')
+  if (!sent) await refundMailSlots(db, slots)
   return sent ? 'sent' : 'failed'
 }
 
@@ -74,13 +86,17 @@ export type Defer = (task: Promise<unknown>) => void
 
 /** Busca la cuenta y, si existe, le manda el enlace. */
 async function sendResetLink(db: Db, request: Request, email: string): Promise<void> {
-  const rows = await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [email])
+  const rows = await db.query<{ id: string; verified: boolean }>(
+    `SELECT id, email_verified_at IS NOT NULL AS verified FROM users WHERE email = $1`,
+    [email],
+  )
   const user = rows[0]
   if (!user) return
-  if (!(await takeMailSlot(db, 'reset'))) return
+  const slots = resetSlots(user.verified)
+  if (!(await takeSlots(db, slots))) return
   const token = await createEmailToken(db, user.id, 'reset', email)
   const sent = await sendMail({ to: email, ...resetPasswordMail(`${appUrl(request)}/restablecer?token=${token}`) })
-  if (!sent) await refundMailSlot(db, 'reset')
+  if (!sent) await refundMailSlots(db, slots)
 }
 
 /**
@@ -158,7 +174,10 @@ export async function handleResetPassword(request: Request): Promise<Response> {
   return json({ ok: true })
 }
 
-/** POST /api/auth/verify {token}: marca el correo como verificado. No exige sesión (se abre desde el correo, quizá en otro navegador). */
+/**
+ * POST /api/auth/verify {token}: marca el correo como verificado. Exige la sesión de esa misma cuenta: así, abrir el
+ * enlace de una cuenta que otra persona creó con tu correo no la activa. Sin sesión el enlace no se gasta.
+ */
 export async function handleVerifyEmail(request: Request): Promise<Response> {
   if (crossSite(request)) return fail(403, 'Petición no permitida.')
   const db = getDb()
@@ -167,6 +186,16 @@ export async function handleVerifyEmail(request: Request): Promise<Response> {
 
   const ipBucket = `badlink:ip:${hashKey(clientIp(request))}`
   if (await isLimited(db, ipBucket, BAD_LINKS_PER_IP, FIFTEEN_MIN)) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+
+  const info = await peekEmailToken(db, body.token, 'verify')
+  if (!info) {
+    await recordAttempt(db, ipBucket)
+    return fail(400, BAD_LINK)
+  }
+  const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
+  if (user?.id !== info.userId) {
+    return json({ error: 'Inicia sesión con la cuenta de ese correo para confirmarlo.', code: 'login_required' }, 401)
+  }
 
   const used = await consumeEmailToken(db, body.token, 'verify')
   if (!used) {

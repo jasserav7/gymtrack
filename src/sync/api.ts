@@ -20,6 +20,8 @@ export const httpTransport: Transport = async (request, signal) => {
     throw new SyncError('offline', 'Sin conexión con el servidor.')
   }
   if (response.status === 401) throw new SyncError('auth', 'La sesión venció.')
+  // La sesión ahora es de otra cuenta (se inició en otra pestaña): se vuelve a comprobar quién está dentro.
+  if (response.status === 409) throw new SyncError('auth', 'La sesión cambió de cuenta.')
   if (response.status === 403) {
     const body = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null
     if (body?.code === 'email_unverified') {

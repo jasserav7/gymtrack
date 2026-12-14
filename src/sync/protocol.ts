@@ -31,6 +31,11 @@ export interface SyncChange {
 }
 
 export interface SyncRequest {
+  /**
+   * Cuenta para la que se preparó el lote. El servidor lo rechaza si la cookie es de otra cuenta (pestaña antigua).
+   * Opcional: las versiones anteriores de la app no lo envían.
+   */
+  userId?: string
   /** Último cambio del servidor que este dispositivo ya aplicó (0 = nada). */
   cursor: number
   changes: SyncChange[]
@@ -60,7 +65,7 @@ export const SYNC_LIMITS = {
   /** Filas totales por cuenta, incluidas las lápidas pendientes de purgar. */
   maxRowsPerUser: 25_000,
   /** Tamaño aproximado (bytes) de los datos vivos que puede guardar una cuenta. */
-  maxBytesPerUser: 20 * 1024 * 1024,
+  maxBytesPerUser: 5 * 1024 * 1024,
   /** Tiempo que se conservan las lápidas del servidor para que otros dispositivos vean los borrados. */
   tombstoneRetentionDays: 30,
 } as const

@@ -3,7 +3,7 @@
 import { PK_OF, SYNC_LIMITS, SYNC_TABLE_NAMES, type SyncChange, type SyncResponse } from '../src/sync/protocol.ts'
 import { getDb, type Db } from './db.ts'
 import { crossSite, fail, json, readJson } from './http.ts'
-import { takeSlot } from './rateLimit.ts'
+import { refundSlot, takeSlot, takeSlots } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
 /** Muy por encima de lo que pide una primera sincronización completa (unas 140 peticiones). */
@@ -11,6 +11,16 @@ export const SYNC_REQUESTS_PER_MINUTE = 300
 /** Tres veces la cuota de la cuenta. Acota además cuánto se puede rebasar la cuota con peticiones en paralelo. */
 export const SYNC_UPLOAD_BYTES_PER_HOUR = 3 * SYNC_LIMITS.maxBytesPerUser
 const SLOW_DOWN = 'Demasiadas sincronizaciones seguidas. Se reintentará en un momento.'
+/** Tamaño a partir del cual se corta una página de descarga. Vercel no admite respuestas de más de 4,5 MB. */
+export const SYNC_PAGE_BYTES = 3 * 1024 * 1024
+/** Descarga por cuenta: la transferencia de la base es compartida. Unas 6 descargas completas por hora y 20 al día. */
+export const SYNC_DOWNLOAD_BYTES_PER_HOUR = 30 * 1024 * 1024
+export const SYNC_DOWNLOAD_BYTES_PER_DAY = 100 * 1024 * 1024
+/** Lo que se suma por fila además de sus datos (tabla, fecha, nombres de campo); así las lápidas también cuentan. */
+const ROW_OVERHEAD_BYTES = 100
+/** Tope de la tabla de datos entera (el plan gratuito de la base ronda los 500 MB). */
+const DEFAULT_MAX_TOTAL_BYTES = 300 * 1024 * 1024
+const SERVER_FULL = 'El servidor no tiene espacio para datos nuevos ahora. Tus datos siguen guardados en este dispositivo.'
 
 const QUOTA_EXCEEDED = 'Has alcanzado el límite de almacenamiento de tu cuenta. Borra datos para poder seguir sincronizando.'
 
@@ -76,18 +86,30 @@ async function applyChanges(db: Db, userId: string, changes: SyncChange[]): Prom
   )
 }
 
-async function pull(db: Db, userId: string, cursor: number): Promise<SyncResponse> {
-  const rows = await db.query<{ tbl: string; id: string; data: Record<string, unknown> | null; updated_at: string; seq: string }>(
-    `SELECT tbl, id, data, updated_at::text AS updated_at, seq::text AS seq
-     FROM records WHERE user_id = $1 AND seq > $2 ORDER BY records.seq LIMIT $3`,
-    [userId, cursor, SYNC_LIMITS.pageSize + 1],
+/** Una página de cambios, cortada por número de filas y por bytes (siempre al menos una fila). */
+async function pull(db: Db, userId: string, cursor: number): Promise<{ response: SyncResponse; bytes: number }> {
+  // El corte se hace en la base: lo que no entra en la página no sale de ella.
+  const rows = await db.query<{ tbl: string; id: string; data: Record<string, unknown> | null; updated_at: string; seq: string; size: string; candidates: string }>(
+    `SELECT tbl, id, data, updated_at::text AS updated_at, seq::text AS seq, size::text AS size, candidates::text AS candidates
+     FROM (
+       SELECT p.*, sum(size) OVER (ORDER BY seq) - size AS previous_bytes, count(*) OVER () AS candidates
+       FROM (
+         SELECT tbl, id, data, updated_at, seq,
+                octet_length(id) + coalesce(octet_length(data::text), 0) + ${ROW_OVERHEAD_BYTES} AS size
+         FROM records WHERE user_id = $1 AND seq > $2 ORDER BY records.seq LIMIT $3
+       ) p
+     ) q
+     WHERE previous_bytes < $4 ORDER BY q.seq`,
+    [userId, cursor, SYNC_LIMITS.pageSize + 1, SYNC_PAGE_BYTES],
   )
-  const hasMore = rows.length > SYNC_LIMITS.pageSize
-  const page = hasMore ? rows.slice(0, SYNC_LIMITS.pageSize) : rows
+  const page = rows.slice(0, SYNC_LIMITS.pageSize)
   return {
-    changes: page.map((r) => ({ tbl: r.tbl, id: r.id, data: r.data, updatedAt: Number(r.updated_at) })),
-    cursor: page.length ? Number(page[page.length - 1]!.seq) : cursor,
-    hasMore,
+    response: {
+      changes: page.map((r) => ({ tbl: r.tbl, id: r.id, data: r.data, updatedAt: Number(r.updated_at) })),
+      cursor: page.length ? Number(page[page.length - 1]!.seq) : cursor,
+      hasMore: Number(rows[0]?.candidates ?? 0) > page.length,
+    },
+    bytes: page.reduce((sum, r) => sum + Number(r.size), 0),
   }
 }
 
@@ -105,11 +127,14 @@ async function purgeOldTombstones(db: Db): Promise<void> {
 const utf8 = new TextEncoder()
 const keyOf = (tbl: string, id: string) => `${tbl}\u0000${id}`
 
+type QuotaProblem = 'account' | 'server' | 'record'
+
 // Comprueba la cuota contando los registros vivos (filas y bytes) y todas las filas, incluidas las lápidas.
+// Solo rechaza lo que hace crecer una cuenta por encima del límite: borrar siempre se puede.
 // Dos syncs en paralelo pueden pasarse un poco: no hay transacción interactiva con Neon HTTP,
 // así que el siguiente se rechaza en cuanto la cuenta vuelve a estar por encima.
-async function overQuota(db: Db, userId: string, changes: SyncChange[]): Promise<boolean> {
-  if (changes.length === 0) return false
+async function quotaProblem(db: Db, userId: string, changes: SyncChange[]): Promise<QuotaProblem | null> {
+  if (changes.length === 0) return null
 
   const [counts] = await db.query<{ rows: string; total: string; bytes: string }>(
     `SELECT count(*) FILTER (WHERE data IS NOT NULL)::text AS rows,
@@ -122,18 +147,24 @@ async function overQuota(db: Db, userId: string, changes: SyncChange[]): Promise
   let total = Number(counts?.total ?? 0)
   let bytes = Number(counts?.bytes ?? 0)
 
-  // Una sola consulta para saber qué registros del lote ya existen (y con qué tamaño).
-  const existing = await db.query<{ tbl: string; id: string; bytes: string; updated_at: string }>(
-    `SELECT r.tbl, r.id, octet_length(r.data::text)::text AS bytes, r.updated_at::text AS updated_at
-     FROM records r
-     JOIN jsonb_to_recordset($2::jsonb) AS c(tbl text, id text) ON r.tbl = c.tbl AND r.id = c.id
-     WHERE r.user_id = $1`,
-    [userId, JSON.stringify(changes.map((c) => ({ tbl: c.tbl, id: c.id })))],
+  const start = { rows, total, bytes }
+
+  // Una sola consulta: qué registros del lote ya existen y cuánto ocupa cada dato nuevo. El tamaño lo mide la base,
+  // con la misma representación que se guarda y se descarga (jsonb escribe los números completos: 1e308 son 309 cifras).
+  const measured = await db.query<{ tbl: string; id: string; incoming: string | null; found: boolean; bytes: string | null; updated_at: string | null }>(
+    `SELECT c.tbl, c.id, octet_length(c.data::text)::text AS incoming, r.id IS NOT NULL AS found,
+            octet_length(r.data::text)::text AS bytes, r.updated_at::text AS updated_at
+     FROM jsonb_to_recordset($2::jsonb) AS c(tbl text, id text, data jsonb)
+     LEFT JOIN records r ON r.user_id = $1 AND r.tbl = c.tbl AND r.id = c.id`,
+    [userId, JSON.stringify(changes.map((c) => ({ tbl: c.tbl, id: c.id, data: c.data })))],
   )
-  const current = new Map(existing.map((r) => [keyOf(r.tbl, r.id), r]))
+  const current = new Map(measured.map((r) => [keyOf(r.tbl, r.id), r]))
 
   for (const change of changes) {
-    const previous = current.get(keyOf(change.tbl, change.id))
+    const info = current.get(keyOf(change.tbl, change.id))
+    // Margen de 4× para caracteres de varios bytes; por encima son números desmesurados.
+    if (Number(info?.incoming ?? 0) > 4 * SYNC_LIMITS.maxRecordBytes) return 'record'
+    const previous = info?.found ? info : undefined
     // Un cambio más viejo que el guardado no se aplica, así que tampoco cuenta para la cuota.
     if (previous && change.updatedAt < Number(previous.updated_at)) continue
     const previousBytes = Number(previous?.bytes ?? 0)
@@ -146,7 +177,7 @@ async function overQuota(db: Db, userId: string, changes: SyncChange[]): Promise
       }
       continue
     }
-    const nextBytes = utf8.encode(JSON.stringify(change.data)).length
+    const nextBytes = Number(info?.incoming ?? 0)
     if (previous) {
       // Resucitar una lápida suma un registro vivo, pero la fila ya existía.
       if (previousBytes === 0) rows += 1
@@ -158,7 +189,21 @@ async function overQuota(db: Db, userId: string, changes: SyncChange[]): Promise
     }
   }
 
-  return rows > SYNC_LIMITS.maxRecordsPerUser || total > SYNC_LIMITS.maxRowsPerUser || bytes > SYNC_LIMITS.maxBytesPerUser
+  const over = (now: number, before: number, max: number) => now > before && now > max
+  if (
+    over(rows, start.rows, SYNC_LIMITS.maxRecordsPerUser) ||
+    over(total, start.total, SYNC_LIMITS.maxRowsPerUser) ||
+    over(bytes, start.bytes, SYNC_LIMITS.maxBytesPerUser)
+  ) {
+    return 'account'
+  }
+
+  // Tope entre todas las cuentas: muchas cuentas dentro de su cuota también podrían llenar la base.
+  if (total > start.total || bytes > start.bytes) {
+    const [size] = await db.query<{ bytes: string }>(`SELECT pg_total_relation_size('records')::text AS bytes`)
+    if (Number(size?.bytes ?? 0) >= Number(process.env.SYNC_MAX_TOTAL_BYTES ?? DEFAULT_MAX_TOTAL_BYTES)) return 'server'
+  }
+  return null
 }
 
 export async function handleSync(request: Request): Promise<Response> {
@@ -180,6 +225,10 @@ export async function handleSync(request: Request): Promise<Response> {
 
   const body = await readJson(request, SYNC_LIMITS.maxBodyBytes)
   if (!body) return fail(400, 'Datos no válidos.')
+  // Una pestaña que quedó abierta con otra cuenta no debe subir sus datos aquí ni bajarse los de esta.
+  if (body.userId !== undefined && body.userId !== user.id) {
+    return json({ error: 'La sesión es de otra cuenta.', code: 'account_mismatch' }, 409)
+  }
   const cursor = body.cursor
   if (typeof cursor !== 'number' || !Number.isInteger(cursor) || cursor < 0) return fail(400, 'Cursor no válido.')
 
@@ -193,9 +242,26 @@ export async function handleSync(request: Request): Promise<Response> {
     }
   }
 
+  // La descarga se reserva antes de leer (así una ráfaga en paralelo no se cuela) y después se ajusta a lo leído.
+  const download = [
+    { bucket: `sync:down:${user.id}`, max: SYNC_DOWNLOAD_BYTES_PER_HOUR, windowSeconds: 3600 },
+    { bucket: `sync:down-day:${user.id}`, max: SYNC_DOWNLOAD_BYTES_PER_DAY, windowSeconds: 24 * 3600 },
+  ]
+  if (!(await takeSlots(db, download, SYNC_PAGE_BYTES))) return fail(429, SLOW_DOWN, { 'Retry-After': '3600' })
+  const settle = async (used: number) => {
+    for (const { bucket } of download) await refundSlot(db, bucket, SYNC_PAGE_BYTES - used)
+  }
+
   // Todas las consultas van acotadas al usuario de la sesión: nunca se ve ni se toca lo de otra cuenta.
   await purgeOldTombstones(db)
-  if (await overQuota(db, user.id, checked.changes)) return fail(413, QUOTA_EXCEEDED)
+  const problem = await quotaProblem(db, user.id, checked.changes)
+  if (problem) {
+    await settle(0)
+    if (problem === 'record') return fail(400, 'Un registro es demasiado grande.')
+    return fail(413, problem === 'account' ? QUOTA_EXCEEDED : SERVER_FULL)
+  }
   await applyChanges(db, user.id, checked.changes)
-  return json(await pull(db, user.id, cursor))
+  const { response, bytes } = await pull(db, user.id, cursor)
+  await settle(bytes)
+  return json(response)
 }

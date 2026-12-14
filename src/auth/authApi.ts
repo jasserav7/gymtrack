@@ -77,7 +77,18 @@ export const requestPasswordReset = (email: string) => simple('/api/auth/forgot'
 export const resetPassword = (token: string, password: string) =>
   simple('/api/auth/reset', { token, password }, 'No se pudo cambiar la contraseña. Inténtalo de nuevo.')
 
-export const verifyEmail = (token: string) => simple('/api/auth/verify', { token }, 'No se pudo verificar el correo. Inténtalo de nuevo.')
+/** `loginRequired`: hay que iniciar sesión con la cuenta de ese correo (el enlace no se gasta). */
+export async function verifyEmail(token: string): Promise<Result & { loginRequired?: boolean }> {
+  const res = await send('/api/auth/verify', 'POST', { token })
+  if (!res) return { ok: false, error: NETWORK_ERROR }
+  const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; code?: string } | null
+  if (res.ok && data?.ok) return { ok: true }
+  return {
+    ok: false,
+    error: data?.error ?? 'No se pudo verificar el correo. Inténtalo de nuevo.',
+    loginRequired: data?.code === 'login_required',
+  }
+}
 
 export const resendVerification = () => simple('/api/auth/resend-verification', {}, 'No se pudo enviar el correo. Inténtalo de nuevo.')
 

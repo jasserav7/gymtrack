@@ -70,7 +70,7 @@ beforeEach(async () => {
   cookie = (res.headers.getSetCookie().find((c) => c.startsWith(SESSION_COOKIE)) ?? '').split(';')[0]!
   // La cuenta ya abrió el enlace del correo: la sincronización exige el correo verificado.
   await pg.query('UPDATE users SET email_verified_at = now()')
-  userId = `user-${n}`
+  userId = ((await res.json()) as { user: { id: string } }).user.id
   sentBatches = []
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(1_700_000_000_000)

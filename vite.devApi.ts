@@ -33,6 +33,8 @@ export function devApi(): Plugin {
     name: 'gymtrack-dev-api',
     apply: 'serve',
     configureServer(server) {
+      // Vitest levanta un servidor de Vite: las pruebas no deben ver las claves reales de .env.local.
+      if (process.env.VITEST) return
       // Las variables de .env.local (DATABASE_URL) quedan disponibles para las funciones.
       const env = loadEnv('development', process.cwd(), '')
       for (const [key, value] of Object.entries(env)) process.env[key] ??= value
