@@ -116,6 +116,8 @@ export async function handlePushSchedule(request: Request, deps: PushDeps = real
   const db = getDb()
   const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
   if (!user) return fail(401, 'No has iniciado sesión.')
+  // Cada aviso mantiene viva una función: solo para cuentas con el correo confirmado.
+  if (!user.emailVerified) return fail(403, 'Confirma tu correo para recibir avisos con la app en segundo plano.')
 
   const body = await readJson(request)
   if (!body) return fail(400, 'Datos no válidos.')

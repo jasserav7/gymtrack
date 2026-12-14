@@ -7,8 +7,13 @@ import { hashKey, refundSlot, resetBucket, takeSlot } from './rateLimit.ts'
 import { clearedSessionCookie, createSession, deleteOtherSessions, deleteSession, readCookie, refreshSessionVersion, SESSION_COOKIE, sessionCookie, userForToken } from './sessions.ts'
 
 const FIFTEEN_MIN = 15 * 60
-const LOGIN_FAILS_PER_EMAIL = 5
+// Los fallos se cuentan por correo + IP: quien conozca tu correo no puede dejarte fuera desde su conexión.
+// El tope por correo (desde cualquier IP) frena a quien reparta los intentos entre muchas direcciones.
+const LOGIN_FAILS_PER_EMAIL_AND_IP = 5
+const LOGIN_FAILS_PER_EMAIL = 30
 const LOGIN_FAILS_PER_IP = 20
+/** Comprobaciones de contraseña con sesión iniciada (cambiarla o eliminar la cuenta). */
+const PASSWORD_CHECKS_PER_USER = 5
 const REGISTERS_PER_IP_PER_HOUR = 10
 
 const TOO_MANY = 'Demasiados intentos. Espera unos 15 minutos e inténtalo de nuevo.'
@@ -52,13 +57,18 @@ export async function handleLogin(request: Request): Promise<Response> {
   const password = typeof body.password === 'string' ? body.password : ''
   if (!email || password.length === 0 || password.length > 1024) return fail(400, 'Escribe tu correo y tu contraseña.')
 
+  const ip = clientIp(request)
   const emailBucket = `login:email:${hashKey(email)}`
-  const ipBucket = `login:ip:${hashKey(clientIp(request))}`
+  const pairBucket = `login:pair:${hashKey(`${email}|${ip}`)}`
+  const ipBucket = `login:ip:${hashKey(ip)}`
   // Se toma el turno antes de mirar la contraseña: ni con la correcta se entra pasado el límite,
   // y una ráfaga en paralelo no puede superar el cupo (cada intento cuenta, falle o no).
-  const emailSlot = await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN)
-  const ipSlot = await takeSlot(db, ipBucket, LOGIN_FAILS_PER_IP, FIFTEEN_MIN)
-  if (!emailSlot || !ipSlot) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  // En este orden y cortando al primer «no»: una IP ya bloqueada no sigue llenando el tope del correo.
+  const allowed =
+    (await takeSlot(db, ipBucket, LOGIN_FAILS_PER_IP, FIFTEEN_MIN)) &&
+    (await takeSlot(db, pairBucket, LOGIN_FAILS_PER_EMAIL_AND_IP, FIFTEEN_MIN)) &&
+    (await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN))
+  if (!allowed) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
   const rows = await db.query<{ id: string; email: string; password_hash: string; verified: boolean; credential_version: number }>(
     `SELECT id, email, password_hash, email_verified_at IS NOT NULL AS verified, credential_version FROM users WHERE email = $1`,
@@ -74,8 +84,9 @@ export async function handleLogin(request: Request): Promise<Response> {
   // Si la contraseña cambió mientras se verificaba (reset o cambio desde otro dispositivo), la sesión no se crea.
   const token = await createSession(db, user.id, user.credential_version)
   if (!token) return fail(401, 'Correo o contraseña incorrectos.')
-  await resetBucket(db, emailBucket)
-  // El intento correcto no gasta el cupo de la IP (solo cuentan los fallos, como antes).
+  await resetBucket(db, pairBucket)
+  // El intento correcto no gasta los cupos por correo ni por IP (solo cuentan los fallos).
+  await refundSlot(db, emailBucket)
   await refundSlot(db, ipBucket)
   return json({ user: { id: user.id, email: user.email, emailVerified: user.verified } }, 200, [sessionCookie(token, request)])
 }
@@ -100,15 +111,16 @@ export async function handleDeleteAccount(request: Request): Promise<Response> {
   const password = body && typeof body.password === 'string' ? body.password : ''
   if (password.length === 0 || password.length > 1024) return fail(400, 'Escribe tu contraseña para confirmar.')
 
-  // Mismo límite de intentos que el inicio de sesión: la contraseña no se puede adivinar desde aquí.
-  const emailBucket = `login:email:${hashKey(user.email)}`
-  if (!(await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  // Límite de intentos propio de la cuenta: la contraseña no se puede adivinar desde aquí, y los fallos
+  // de inicio de sesión de terceros no bloquean a quien ya está dentro.
+  const userBucket = `password:user:${user.id}`
+  if (!(await takeSlot(db, userBucket, PASSWORD_CHECKS_PER_USER, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
   const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
   if (!rows[0] || !(await verifyPassword(rows[0].password_hash, password))) return fail(401, 'La contraseña no es correcta.')
 
   await db.query(`DELETE FROM users WHERE id = $1`, [user.id])
-  await resetBucket(db, emailBucket)
+  await resetBucket(db, userBucket)
   return noContent([clearedSessionCookie(request)])
 }
 
@@ -131,8 +143,8 @@ export async function handleChangePassword(request: Request): Promise<Response> 
   if (problem) return fail(400, problem)
   if (next === current) return fail(400, 'La contraseña nueva debe ser distinta de la actual.')
 
-  const emailBucket = `login:email:${hashKey(user.email)}`
-  if (!(await takeSlot(db, emailBucket, LOGIN_FAILS_PER_EMAIL, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
+  const userBucket = `password:user:${user.id}`
+  if (!(await takeSlot(db, userBucket, PASSWORD_CHECKS_PER_USER, FIFTEEN_MIN))) return fail(429, TOO_MANY, { 'Retry-After': String(FIFTEEN_MIN) })
 
   const rows = await db.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = $1`, [user.id])
   if (!rows[0] || !(await verifyPassword(rows[0].password_hash, current))) return fail(401, 'La contraseña actual no es correcta.')
@@ -146,7 +158,7 @@ export async function handleChangePassword(request: Request): Promise<Response> 
   // Esta sesión se conserva: se alinea con la versión nueva.
   await refreshSessionVersion(db, user.id, token)
   await db.query(`DELETE FROM email_tokens WHERE user_id = $1 AND purpose = 'reset'`, [user.id])
-  await resetBucket(db, emailBucket)
+  await resetBucket(db, userBucket)
   return json({ ok: true })
 }
 

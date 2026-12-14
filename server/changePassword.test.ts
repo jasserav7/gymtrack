@@ -99,7 +99,8 @@ describe('cambiar contraseña', () => {
     const cookie = cookieOf(await register('ana@correo.com'))
     for (let i = 0; i < 5; i++) expect((await change(cookie, { current: 'equivocada-equivocada', next: NEW_PASSWORD })).status).toBe(401)
     expect((await change(cookie, { current: PASSWORD, next: NEW_PASSWORD })).status).toBe(429)
-    expect((await login('ana@correo.com', NEW_PASSWORD)).status).toBe(429)
+    // Ese límite es de la cuenta con sesión: no impide iniciar sesión.
+    expect((await login('ana@correo.com', PASSWORD)).status).toBe(200)
   })
 
   it('rechaza la contraseña nueva floja, repetida o igual a la actual', async () => {

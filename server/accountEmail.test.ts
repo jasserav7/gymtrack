@@ -26,7 +26,13 @@ function post(path: string, body: unknown, headers: Record<string, string> = {})
 const cookieOf = (res: Response) => (res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`)) ?? '').split(';')[0]!
 const register = (email: string, headers?: Record<string, string>) => handleRegister(post('/api/auth/register', { email, password: PASSWORD }, headers))
 const login = (email: string, password: string) => handleLogin(post('/api/auth/login', { email, password }))
-const forgot = (email: unknown, headers?: Record<string, string>) => handleForgotPassword(post('/api/auth/forgot', { email }, headers))
+// El enlace se envía después de responder: el test espera a esa tarea antes de mirar el buzón.
+const forgot = async (email: unknown, headers?: Record<string, string>) => {
+  const tasks: Promise<unknown>[] = []
+  const res = await handleForgotPassword(post('/api/auth/forgot', { email }, headers), (task) => void tasks.push(task))
+  await Promise.all(tasks)
+  return res
+}
 const reset = (token: unknown, password: unknown, headers?: Record<string, string>) => handleResetPassword(post('/api/auth/reset', { token, password }, headers))
 const verify = (token: unknown) => handleVerifyEmail(post('/api/auth/verify', { token }))
 const me = async (cookie: string) =>

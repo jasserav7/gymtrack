@@ -34,6 +34,7 @@ async function signUp(email: string, ip: string): Promise<string> {
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   )
+  await pg.query('UPDATE users SET email_verified_at = now() WHERE email = $1', [email])
   return (res.headers.getSetCookie().find((c) => c.startsWith(SESSION_COOKIE)) ?? '').split(';')[0]!
 }
 

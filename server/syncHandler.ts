@@ -3,7 +3,14 @@
 import { PK_OF, SYNC_LIMITS, SYNC_TABLE_NAMES, type SyncChange, type SyncResponse } from '../src/sync/protocol.ts'
 import { getDb, type Db } from './db.ts'
 import { crossSite, fail, json, readJson } from './http.ts'
+import { takeSlot } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
+
+/** Muy por encima de lo que pide una primera sincronización completa (unas 140 peticiones). */
+export const SYNC_REQUESTS_PER_MINUTE = 300
+/** Tres veces la cuota de la cuenta. Acota además cuánto se puede rebasar la cuota con peticiones en paralelo. */
+export const SYNC_UPLOAD_BYTES_PER_HOUR = 3 * SYNC_LIMITS.maxBytesPerUser
+const SLOW_DOWN = 'Demasiadas sincronizaciones seguidas. Se reintentará en un momento.'
 
 const QUOTA_EXCEEDED = 'Has alcanzado el límite de almacenamiento de tu cuenta. Borra datos para poder seguir sincronizando.'
 
@@ -169,6 +176,8 @@ export async function handleSync(request: Request): Promise<Response> {
     )
   }
 
+  if (!(await takeSlot(db, `sync:req:${user.id}`, SYNC_REQUESTS_PER_MINUTE, 60))) return fail(429, SLOW_DOWN, { 'Retry-After': '60' })
+
   const body = await readJson(request, SYNC_LIMITS.maxBodyBytes)
   if (!body) return fail(400, 'Datos no válidos.')
   const cursor = body.cursor
@@ -176,6 +185,13 @@ export async function handleSync(request: Request): Promise<Response> {
 
   const checked = validateChanges(body.changes, Date.now())
   if ('error' in checked) return fail(400, checked.error)
+
+  if (checked.changes.length > 0) {
+    const size = utf8.encode(JSON.stringify(checked.changes)).length
+    if (!(await takeSlot(db, `sync:bytes:${user.id}`, SYNC_UPLOAD_BYTES_PER_HOUR, 3600, size))) {
+      return fail(429, SLOW_DOWN, { 'Retry-After': '3600' })
+    }
+  }
 
   // Todas las consultas van acotadas al usuario de la sesión: nunca se ve ni se toca lo de otra cuenta.
   await purgeOldTombstones(db)

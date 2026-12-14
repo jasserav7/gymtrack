@@ -1,4 +1,5 @@
 // Cuenta por correo: restablecer contraseña y verificar correo, con enlaces de un solo uso.
+import { waitUntil } from '@vercel/functions'
 import { consumeEmailToken, createEmailToken, peekEmailToken } from './emailTokens.ts'
 import { resetPasswordMail, verifyEmailMail } from './emailTemplates.ts'
 import { getDb, type Db } from './db.ts'
@@ -11,7 +12,10 @@ import { readCookie, SESSION_COOKIE, userForToken, type AuthUser } from './sessi
 const HOUR = 3600
 const FIFTEEN_MIN = 15 * 60
 const FORGOT_PER_IP_PER_HOUR = 10
+// Los topes diarios evitan que una sola persona agote el presupuesto de correo de todos.
+const FORGOT_PER_IP_PER_DAY = 30
 const FORGOT_PER_EMAIL_PER_HOUR = 3
+const FORGOT_PER_EMAIL_PER_DAY = 5
 const RESEND_PER_USER_PER_HOUR = 3
 const BAD_LINKS_PER_IP = 20
 
@@ -65,11 +69,26 @@ export async function sendVerificationEmail(db: Db, request: Request, user: Pick
   return sent ? 'sent' : 'failed'
 }
 
+/** Mantiene viva la función hasta que termine una tarea lanzada después de responder. */
+export type Defer = (task: Promise<unknown>) => void
+
+/** Busca la cuenta y, si existe, le manda el enlace. */
+async function sendResetLink(db: Db, request: Request, email: string): Promise<void> {
+  const rows = await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [email])
+  const user = rows[0]
+  if (!user) return
+  if (!(await takeMailSlot(db, 'reset'))) return
+  const token = await createEmailToken(db, user.id, 'reset', email)
+  const sent = await sendMail({ to: email, ...resetPasswordMail(`${appUrl(request)}/restablecer?token=${token}`) })
+  if (!sent) await refundMailSlot(db, 'reset')
+}
+
 /**
  * POST /api/auth/forgot {email}. Responde siempre igual exista o no la cuenta (no revela quién está registrado)
- * y limita cuántos correos se pueden pedir por IP y por dirección.
+ * y limita cuántos correos se pueden pedir por IP y por dirección. La búsqueda y el envío ocurren después de
+ * responder: así el tiempo de respuesta tampoco delata si el correo está registrado.
  */
-export async function handleForgotPassword(request: Request): Promise<Response> {
+export async function handleForgotPassword(request: Request, defer: Defer = waitUntil): Promise<Response> {
   if (crossSite(request)) return fail(403, 'Petición no permitida.')
   const db = getDb()
   const body = await readJson(request)
@@ -77,23 +96,19 @@ export async function handleForgotPassword(request: Request): Promise<Response> 
   const email = normalizeEmail(body.email)
   if (!email) return fail(400, 'Escribe un correo válido.')
 
-  const ipBucket = `forgot:ip:${hashKey(clientIp(request))}`
-  const emailBucket = `forgot:email:${hashKey(email)}`
-  if (await isLimited(db, ipBucket, FORGOT_PER_IP_PER_HOUR, HOUR)) return fail(429, TOO_MANY, { 'Retry-After': String(HOUR) })
-  await recordAttempt(db, ipBucket)
+  // Cada turno se toma de forma atómica: una ráfaga en paralelo no puede colarse.
+  const ip = hashKey(clientIp(request))
+  if (!(await takeSlot(db, `forgot:ip:${ip}`, FORGOT_PER_IP_PER_HOUR, HOUR)) || !(await takeSlot(db, `forgot:ip-day:${ip}`, FORGOT_PER_IP_PER_DAY, DAY))) {
+    return fail(429, TOO_MANY, { 'Retry-After': String(HOUR) })
+  }
 
   const generic = json({ ok: true })
   // Pasado el límite por dirección se calla: así nadie puede llenar de correos la bandeja de otra persona.
-  if (await isLimited(db, emailBucket, FORGOT_PER_EMAIL_PER_HOUR, HOUR)) return generic
-  await recordAttempt(db, emailBucket)
+  const address = hashKey(email)
+  if (!(await takeSlot(db, `forgot:email:${address}`, FORGOT_PER_EMAIL_PER_HOUR, HOUR))) return generic
+  if (!(await takeSlot(db, `forgot:email-day:${address}`, FORGOT_PER_EMAIL_PER_DAY, DAY))) return generic
 
-  const rows = await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [email])
-  const user = rows[0]
-  if (!user) return generic
-  if (!(await takeMailSlot(db, 'reset'))) return generic
-  const token = await createEmailToken(db, user.id, 'reset', email)
-  const sent = await sendMail({ to: email, ...resetPasswordMail(`${appUrl(request)}/restablecer?token=${token}`) })
-  if (!sent) await refundMailSlot(db, 'reset')
+  defer(sendResetLink(db, request, email).catch((error) => console.error('No se pudo enviar el enlace de recuperación:', error)))
   return generic
 }
 
@@ -138,6 +153,8 @@ export async function handleResetPassword(request: Request): Promise<Response> {
   await db.query(`DELETE FROM sessions WHERE user_id = $1`, [used.userId])
   await db.query(`DELETE FROM email_tokens WHERE user_id = $1 AND purpose = 'reset'`, [used.userId])
   await resetBucket(db, `login:email:${hashKey(used.email)}`)
+  await resetBucket(db, `login:pair:${hashKey(`${used.email}|${clientIp(request)}`)}`)
+  await resetBucket(db, `password:user:${used.userId}`)
   return json({ ok: true })
 }
 
@@ -168,9 +185,9 @@ export async function handleResendVerification(request: Request): Promise<Respon
   if (!user) return fail(401, 'No has iniciado sesión.')
   if (user.emailVerified) return json({ ok: true, alreadyVerified: true })
 
-  const bucket = `verify-mail:user:${user.id}`
-  if (await isLimited(db, bucket, RESEND_PER_USER_PER_HOUR, HOUR)) return fail(429, 'Ya enviamos varios correos. Revisa tu bandeja (y spam) o espera un rato.', { 'Retry-After': String(HOUR) })
-  await recordAttempt(db, bucket)
+  if (!(await takeSlot(db, `verify-mail:user:${user.id}`, RESEND_PER_USER_PER_HOUR, HOUR))) {
+    return fail(429, 'Ya enviamos varios correos. Revisa tu bandeja (y spam) o espera un rato.', { 'Retry-After': String(HOUR) })
+  }
   const result = await sendVerificationEmail(db, request, user)
   if (result === 'capped') return fail(429, MAIL_CAPPED, { 'Retry-After': String(HOUR) })
   if (result === 'failed') return fail(502, 'No pudimos enviar el correo ahora. Inténtalo en unos minutos.')

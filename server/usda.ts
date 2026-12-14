@@ -1,7 +1,7 @@
 // Búsqueda de alimentos genéricos en USDA FoodData Central (dominio público). La clave vive solo en el servidor.
 import { getDb } from './db.ts'
 import { fail, json } from './http.ts'
-import { isLimited, recordAttempt, refundSlot, takeSlot } from './rateLimit.ts'
+import { refundSlot, takeSlot } from './rateLimit.ts'
 import { readCookie, SESSION_COOKIE, userForToken } from './sessions.ts'
 
 const ENDPOINT = 'https://api.nal.usda.gov/fdc/v1/foods/search'
@@ -82,13 +82,13 @@ export async function handleUsdaSearch(request: Request): Promise<Response> {
   const db = getDb()
   const user = await userForToken(db, readCookie(request, SESSION_COOKIE))
   if (!user) return fail(401, 'No has iniciado sesión.')
+  // La cuota de USDA es compartida: solo la usan cuentas con el correo confirmado.
+  if (!user.emailVerified) return fail(403, 'Confirma tu correo para buscar en USDA.')
 
   const q = new URL(request.url).searchParams.get('q')?.trim() ?? ''
   if (q.length < 2 || q.length > 80) return fail(400, 'Escribe entre 2 y 80 caracteres.')
 
-  const bucket = `usda:${user.id}`
-  if (await isLimited(db, bucket, MAX_PER_MINUTE, 60)) return fail(429, 'Demasiadas búsquedas. Espera un momento.')
-  await recordAttempt(db, bucket)
+  if (!(await takeSlot(db, `usda:${user.id}`, MAX_PER_MINUTE, 60))) return fail(429, 'Demasiadas búsquedas. Espera un momento.')
 
   const query = toEnglishQuery(q).toLowerCase()
   const cached = await db.query<{ foods: UsdaFood[] }>(

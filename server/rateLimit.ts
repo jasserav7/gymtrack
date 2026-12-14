@@ -27,21 +27,21 @@ export async function clearAttempts(db: Db, bucket: string): Promise<void> {
  * Devuelve false si el bucket ya estaba lleno. El incremento se hace también al rechazar, para que una
  * ráfaga en paralelo no pueda leer un contador viejo y colarse entre la comprobación y el registro.
  */
-export async function takeSlot(db: Db, bucket: string, max: number, windowSeconds: number): Promise<boolean> {
+export async function takeSlot(db: Db, bucket: string, max: number, windowSeconds: number, amount = 1): Promise<boolean> {
   const rows = await db.query<{ count: string }>(
     `INSERT INTO rate_counters (bucket, window_start, count)
-     VALUES ($1, now(), 1)
+     VALUES ($1, now(), $3::int)
      ON CONFLICT (bucket) DO UPDATE SET
        count = CASE
-         WHEN rate_counters.window_start <= now() - ($2 || ' seconds')::interval THEN 1
-         ELSE rate_counters.count + 1
+         WHEN rate_counters.window_start <= now() - ($2 || ' seconds')::interval THEN $3::int
+         ELSE rate_counters.count + $3::int
        END,
        window_start = CASE
          WHEN rate_counters.window_start <= now() - ($2 || ' seconds')::interval THEN now()
          ELSE rate_counters.window_start
        END
      RETURNING count::text AS count`,
-    [bucket, String(windowSeconds)],
+    [bucket, String(windowSeconds), amount],
   )
   // Limpieza oportunista de ventanas viejas (la más larga es de un día).
   await db.query(`DELETE FROM rate_counters WHERE window_start < now() - interval '2 days'`)
