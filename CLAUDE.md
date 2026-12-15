@@ -45,7 +45,7 @@ src/
 7. Validaciones: carbos < 50 g o kcal < BMR → advertencia, guardar solo con confirmación. Edad < 18 → aviso de que la app no es para menores.
 8. Mapa semanal editable (L/M/J/V entreno, X descanso_activo, S/D descanso); override del tipo de día puntual desde Hoy.
 
-Test de referencia (70 kg, 175 cm, 25 a, hombre, déficit 150, prot 1.8, grasa 1.0): BMR ≈ 1673.75; entreno ≈ 2445 kcal / ~126 g P / ~70 g G / ~328 g C; descanso activo ≈ 2290; descanso ≈ 2025 (±10 kcal). Más casos con otros pesos y uno de mujer.
+Test de referencia (70 kg, 175 cm, 25 a, hombre, déficit 150, prot 1.8, grasa 1.0; datos inventados): BMR ≈ 1674; entreno ≈ 2445 kcal / ~126 g P / ~70 g G / ~328 g C; descanso activo ≈ 2290; descanso ≈ 2025 (±10 kcal). Más casos con otros pesos y uno de mujer.
 
 ## Reglas / trampas conocidas
 

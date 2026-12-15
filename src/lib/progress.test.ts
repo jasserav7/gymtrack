@@ -77,7 +77,7 @@ describe('semanas y promedios', () => {
 
 describe('reglas de ajuste (classify)', () => {
   it('umbral de bajada rápida: 0.5 kg o 0.5 % del peso, el menor', () => {
-    expect(fastLossThreshold(70)).toBeCloseTo(0.296, 3)
+    expect(fastLossThreshold(70)).toBeCloseTo(0.35, 3)
     expect(fastLossThreshold(120)).toBe(0.5)
   })
 
@@ -90,8 +90,8 @@ describe('reglas de ajuste (classify)', () => {
   })
 
   it('baja más del 0.5 % del peso aunque sea < 0.5 kg → +100', () => {
-    expect(classify(-0.35, 70, -0.5).code).toBe('losing_fast')
-    expect(classify(-0.35, 100, -0.5).code).not.toBe('losing_fast')
+    expect(classify(-0.4, 70, -0.5).code).toBe('losing_fast')
+    expect(classify(-0.4, 100, -0.5).code).not.toBe('losing_fast')
   })
 
   it('sube más de 0.25 kg/sem → −100 a −150', () => {

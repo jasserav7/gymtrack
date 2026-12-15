@@ -104,7 +104,7 @@ describe('otros casos', () => {
 
   it('cambiar el peso o el slider de proteína recalcula las metas', () => {
     const a = macrosForDay(base, 'entreno')
-    const heavier = macrosForDay({ ...base, weightKg: 65 }, 'entreno')
+    const heavier = macrosForDay({ ...base, weightKg: 80 }, 'entreno')
     const moreProtein = macrosForDay({ ...base, proteinPerKg: 2.2 }, 'entreno')
     expect(heavier.kcal).toBeGreaterThan(a.kcal)
     expect(moreProtein.proteinG).toBeGreaterThan(a.proteinG)
