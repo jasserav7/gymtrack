@@ -21,7 +21,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@neondatabase/serverless": "^1.2.0",
     "@node-rs/argon2": "^2.2.2",
-    "@vercel/functions": "^3.12.1",
+    "@vercel/functions": "^4.0.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",
